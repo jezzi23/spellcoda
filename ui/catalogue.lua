@@ -17,6 +17,7 @@ local buff_category                             = sc.buffs.buff_category;
 local config                                    = sc.config;
 
 local ui = sc.ui;
+local role_icons = ui.role_icons;
 local compared_spells_changed = ui.compared_spells_changed;
 
 local buff_categories_colors = {
@@ -127,6 +128,50 @@ local function create_arrow_button(parent, size)
     btn:SetScript("OnMouseDown", function(self) self.icon:SetPoint("CENTER", 1, -1); end);
     btn:SetScript("OnMouseUp", function(self) self.icon:SetPoint("CENTER", 0, 0); end);
     return btn;
+end
+
+-- blizzard's sort arrow of list column headers, the classic auction house file where the atlas is missing
+local sort_arrow_atlas = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("auctionhouse-ui-sortarrow") and
+    "auctionhouse-ui-sortarrow";
+local sort_indicator_w = 15;
+
+-- left of a sortable column header's text: a dimmed arrow, or the damage / heal role while the column is the sort
+local function add_sort_indicator(btn, text, role_size, descending)
+    local arrow = btn:CreateTexture(nil, "OVERLAY");
+    if sort_arrow_atlas then
+        arrow:SetAtlas(sort_arrow_atlas, true);
+        if not descending then
+            arrow:SetTexCoord(0, 1, 1, 0);
+        end
+    else
+        arrow:SetTexture("Interface\\Buttons\\UI-SortArrow");
+        arrow:SetSize(9, 8);
+        if descending then
+            arrow:SetTexCoord(0, 0.5625, 1, 0);
+        else
+            arrow:SetTexCoord(0, 0.5625, 0, 1);
+        end
+    end
+    arrow:SetPoint("RIGHT", text, "LEFT", -3, 0);
+    arrow:SetAlpha(0.5);
+    local role = btn:CreateTexture(nil, "OVERLAY");
+    role:SetTexture(role_icons);
+    role:SetSize(role_size, role_size);
+    role:SetPoint("RIGHT", text, "LEFT", -1, 0);
+    role:Hide();
+    btn.sort_arrow = arrow;
+    btn.sort_role = role;
+end
+
+-- sorted_role: nil while the column is not the sort, else "heal" or "dmg"
+local function set_sort_indicator(btn, sorted_role)
+    btn.sort_arrow:SetShown(not sorted_role);
+    btn.sort_role:SetShown(sorted_role ~= nil);
+    if sorted_role == "heal" then
+        btn.sort_role:SetTexCoord(0.25, 0.5, 0.0, 0.25);
+    elseif sorted_role then
+        btn.sort_role:SetTexCoord(0.25, 0.5, 0.25, 0.5);
+    end
 end
 
 local spell_lower_names = {};
@@ -970,6 +1015,9 @@ end
 
 ui.buff_categories_colors         = buff_categories_colors;
 ui.create_arrow_button            = create_arrow_button;
+ui.add_sort_indicator             = add_sort_indicator;
+ui.set_sort_indicator             = set_sort_indicator;
+ui.sort_indicator_w               = sort_indicator_w;
 ui.ehp_tex                        = ehp_tex;
 ui.eval_spell_view_entry          = eval_spell_view_entry;
 ui.missing_requirement            = missing_requirement;

@@ -203,14 +203,6 @@ local function create_sw_ui_settings_frame(pframe)
             id = "general_calc_secondary_tooltip",
             txt = L["Before and after comparison tooltips"],
         },
-        {
-            id = "general_calc_global_compare",
-            txt = L["Enable calculator mode globally, even if tab is closed"],
-        },
-        {
-            id = "general_calc_stats_raw_dump",
-            txt = L["Debug: Effect diffs visualizations as raw dump"],
-        },
     };
     multi_row_checkbutton(calc_settings, pframe, 1);
 
@@ -349,6 +341,29 @@ local function create_sw_ui_settings_frame(pframe)
 
     show_selected_color();
     pframe.y_offset = pframe.y_offset - 25;
+
+    pframe.y_offset = pframe.y_offset - 10;
+    make_divider(pframe);
+    pframe.y_offset = pframe.y_offset - 10;
+    f_txt = pframe:CreateFontString(nil, "OVERLAY");
+    f_txt:SetFontObject(GameFontNormal);
+    f_txt:SetPoint("TOPLEFT", 0, pframe.y_offset);
+    f_txt:SetText(L["Debug"]);
+    f_txt:SetTextColor(232.0/255, 225.0/255, 32.0/255);
+
+    pframe.y_offset = pframe.y_offset - 15;
+
+    local debug_settings = {
+        {
+            id = "general_calc_global_compare",
+            txt = L["Enable calculator mode globally, even if tab is closed"],
+        },
+        {
+            id = "general_calc_stats_raw_dump",
+            txt = L["Debug: Effect diffs visualizations as raw dump"],
+        },
+    };
+    multi_row_checkbutton(debug_settings, pframe, 1);
 
     make_frame_scrollable(pframe);
 end

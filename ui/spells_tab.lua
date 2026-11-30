@@ -4,6 +4,7 @@ local L      = sc.L;
 local config = sc.config;
 
 local ui = sc.ui;
+local add_sort_indicator             = ui.add_sort_indicator;
 local create_arrow_button            = ui.create_arrow_button;
 local font                           = ui.font;
 local libDD                          = ui.libDD;
@@ -12,6 +13,8 @@ local pickup_known_spell             = ui.pickup_known_spell;
 local populate_scrollable_spell_view = ui.populate_scrollable_spell_view;
 local register_text_frame_color      = ui.register_text_frame_color;
 local role_icons                     = ui.role_icons;
+local set_sort_indicator             = ui.set_sort_indicator;
+local sort_indicator_w               = ui.sort_indicator_w;
 local spell_browser_sort_keys        = ui.spell_browser_sort_keys;
 local spell_menu_entries             = ui.spell_menu_entries;
 local spells_catalogue               = ui.spells_catalogue;
@@ -89,7 +92,7 @@ local function create_sw_ui_spells_frame(pframe)
     ui.spell_filter_listing = spell_filter_listing;
 
     spell_browser_sort_options = {
-        "Level",
+        L["Level"],
         "|cFFFF8000"..L["Damage per second"],
         "|cFFFF8000"..L["Healing per second"],
         "|cFF00FFFF"..L["Damage per cost"],
@@ -122,37 +125,11 @@ local function create_sw_ui_spells_frame(pframe)
     f:SetPoint("LEFT", pframe.search, 5, 0);
     pframe.search_empty_label = f;
 
-    -- Sorted by dropdown
-    pframe.sort_by =
-        --CreateFrame("Button", "pframe_sort_by", pframe, "UIDropDownMenuTemplate");
-        libDD:Create_UIDropDownMenu("pframe_sort_by", pframe);
-    pframe.sort_by:SetPoint("TOPLEFT", 150, pframe.y_offset+6);
     local function set_sort(key)
-        libDD:UIDropDownMenu_SetText(pframe.sort_by, L["Order by "]..spell_browser_sort_options[key]);
         spells_catalogue.sort_key = key;
         update_spells_frame(nil, nil, nil, true);
         pframe.slider:SetValue(1);
     end
-    pframe.sort_by.init_func = function()
-
-        libDD:UIDropDownMenu_SetText(pframe.sort_by, L["Order by "]..spell_browser_sort_options[spells_catalogue.sort_key]);
-        libDD:UIDropDownMenu_Initialize(pframe.sort_by, function()
-
-            libDD:UIDropDownMenu_SetWidth(pframe.sort_by, 160);
-
-            for k, v in pairs(spell_browser_sort_options) do
-                libDD:UIDropDownMenu_AddButton({
-                        text = v;
-                        checked = k == spells_catalogue.sort_key;
-                        func = function()
-                            set_sort(k);
-                        end
-                    }
-                );
-            end
-        end);
-    end;
-    pframe.sort_by.init_func();
 
     -- Filter dropdown
     pframe.filter =
@@ -192,9 +169,23 @@ local function create_sw_ui_spells_frame(pframe)
                         end,
                         keepShownOnClick = true,
                         notCheckable = false,
+                        isNotRadio = true,
                         tooltipTitle = "",
                         tooltipText = v.tooltip,
                         tooltipOnButton = v.tooltip ~= nil,
+                    }
+                );
+            end
+
+            libDD:UIDropDownMenu_AddSeparator();
+            libDD:UIDropDownMenu_AddButton({text = L["Order by "], isTitle = true, notCheckable = true});
+            for k, v in ipairs(spell_browser_sort_options) do
+                libDD:UIDropDownMenu_AddButton({
+                        text = v,
+                        checked = k == spells_catalogue.sort_key,
+                        func = function()
+                            set_sort(k);
+                        end,
                     }
                 );
             end
@@ -212,84 +203,69 @@ local function create_sw_ui_spells_frame(pframe)
     local per_cost_x_offset;
     local dropdown_x_offset = 440;
     local acquisition_r = dropdown_x_offset - 4;
+    -- over the empty header of the row menu buttons, leaves the sort indicators room
+    local acquisition_header_r = dropdown_x_offset + 12;
 
     local f = pframe:CreateFontString(nil, "OVERLAY");
     f:SetFontObject(font);
     f:SetText(L["Spell name"]);
     f:SetPoint("TOPLEFT", name_x_offset, pframe.y_offset);
 
-    -- sort by a click like the spellbook's catalogue, the text stays at its column's x inside the padding
+    -- sort by a click like the spellbook's catalogue, the text stays at its column's x inside the padding, its sort
+    -- indicator left of it
     local header_pad = 3;
-    local function header_button(text, on_click)
+    local function header_button(text, on_click, descending)
         local btn = CreateFrame("Button", nil, pframe);
         btn.text = btn:CreateFontString(nil, "OVERLAY");
         btn.text:SetFontObject(font);
         btn.text:SetText(text);
-        btn.text:SetPoint("TOPLEFT", header_pad, -header_pad);
-        btn:SetSize(math.ceil(btn.text:GetStringWidth()) + 2 * header_pad, 16);
+        btn.text:SetPoint("TOPLEFT", header_pad + sort_indicator_w, -header_pad);
+        btn:SetSize(math.ceil(btn.text:GetStringWidth()) + 2 * header_pad + sort_indicator_w, 16);
         local hl = btn:CreateTexture(nil, "HIGHLIGHT");
         hl:SetAllPoints();
         hl:SetColorTexture(1, 1, 1, 0.08);
         btn:SetScript("OnClick", on_click);
+        add_sort_indicator(btn, btn.text, 13, descending);
         return btn;
     end
     local function place_header(btn, x)
-        btn:SetPoint("TOPLEFT", x - header_pad, pframe.y_offset + header_pad);
+        btn:SetPoint("TOPLEFT", x - header_pad - sort_indicator_w, pframe.y_offset + header_pad);
     end
     local sort_keys = spell_browser_sort_keys;
 
     pframe.header_level = header_button(L["Level"], function()
         set_sort(sort_keys.lvl);
-    end);
+    end, false);
     place_header(pframe.header_level, lvl_x_offset);
 
     local per_sec_header = header_button(L["Per second"], function()
         set_sort(spells_catalogue.sort_key == sort_keys.dps and sort_keys.hps or sort_keys.dps);
-    end);
+    end, true);
     place_header(per_sec_header, per_sec_x_offset);
     register_text_frame_color(per_sec_header.text, "effect_per_sec");
 
     local per_cost_header = header_button(L["Per cost"], function()
         set_sort(spells_catalogue.sort_key == sort_keys.dpc and sort_keys.hpc or sort_keys.dpc);
-    end);
+    end, true);
     register_text_frame_color(per_cost_header.text, "effect_per_cost");
 
     local f = pframe:CreateFontString(nil, "OVERLAY");
     f:SetFontObject(font);
     f:SetText(L["Acquisition"]);
-    f:SetPoint("TOPRIGHT", pframe, "TOPLEFT", acquisition_r, pframe.y_offset);
+    f:SetPoint("TOPRIGHT", pframe, "TOPLEFT", acquisition_header_r, pframe.y_offset);
 
+    -- per cost with its indicator centered between per second and acquisition
     local free_l = per_sec_x_offset + per_sec_header.text:GetStringWidth();
-    local free_r = acquisition_r - f:GetStringWidth();
-    per_cost_x_offset = math.floor(free_l + (free_r - free_l - per_cost_header.text:GetStringWidth()) / 2);
+    local free_r = acquisition_header_r - f:GetStringWidth();
+    local per_cost_w = sort_indicator_w + per_cost_header.text:GetStringWidth();
+    per_cost_x_offset = math.floor(free_l + (free_r - free_l - per_cost_w) / 2) + sort_indicator_w;
     place_header(per_cost_header, per_cost_x_offset);
 
-    local sort_icon = pframe:CreateTexture(nil, "ARTWORK");
-    sort_icon:SetSize(15, 15);
-    sort_icon:SetTexture(role_icons);
-    sort_icon:Hide();
     pframe.update_headers = function(key)
         pframe.header_level:SetShown(key ~= sort_keys.lvl);
-        local active, heal;
-        if key == sort_keys.dps or key == sort_keys.hps then
-            active = per_sec_header;
-            heal = key == sort_keys.hps;
-        elseif key == sort_keys.dpc or key == sort_keys.hpc then
-            active = per_cost_header;
-            heal = key == sort_keys.hpc;
-        end
-        if not active then
-            sort_icon:Hide();
-            return;
-        end
-        if heal then
-            sort_icon:SetTexCoord(0.25, 0.5, 0.0, 0.25);
-        else
-            sort_icon:SetTexCoord(0.25, 0.5, 0.25, 0.5);
-        end
-        sort_icon:ClearAllPoints();
-        sort_icon:SetPoint("RIGHT", active.text, "LEFT", -1, 0);
-        sort_icon:Show();
+        set_sort_indicator(pframe.header_level, nil);
+        set_sort_indicator(per_sec_header, (key == sort_keys.dps and "dmg") or (key == sort_keys.hps and "heal") or nil);
+        set_sort_indicator(per_cost_header, (key == sort_keys.dpc and "dmg") or (key == sort_keys.hpc and "heal") or nil);
     end;
 
     pframe.y_offset = pframe.y_offset - 23;

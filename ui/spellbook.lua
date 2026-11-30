@@ -12,6 +12,7 @@ local config            = sc.config;
 
 local ui = sc.ui;
 local create_arrow_button       = ui.create_arrow_button;
+local add_sort_indicator        = ui.add_sort_indicator;
 local ehp_tex                   = ui.ehp_tex;
 local eval_spell_view_entry     = ui.eval_spell_view_entry;
 local missing_requirement       = ui.missing_requirement;
@@ -19,6 +20,8 @@ local new_spell_catalogue       = ui.new_spell_catalogue;
 local open_compared_spells_list = ui.open_compared_spells_list;
 local pickup_known_spell        = ui.pickup_known_spell;
 local role_icons                = ui.role_icons;
+local set_sort_indicator        = ui.set_sort_indicator;
+local sort_indicator_w          = ui.sort_indicator_w;
 local spell_browser_sort_keys   = ui.spell_browser_sort_keys;
 local spell_filters             = ui.spell_filters;
 local spell_menu_entries        = ui.spell_menu_entries;
@@ -484,22 +487,25 @@ local function create_book_catalogue(sb, container, open_sc_tab)
         return row;
     end
 
-    local function header_button(page, text, col, justify, on_click)
+    -- a sortable header has its sort indicator left of the text, inside the button
+    local function header_button(page, text, col, justify, on_click, descending)
+        local ind_w = on_click and sort_indicator_w or 0;
         local btn = CreateFrame("Button", nil, page);
         btn.text = btn:CreateFontString(nil, "ARTWORK", "GameFontBlack");
         btn.text:SetWordWrap(false);
         btn.text:SetText(text);
-        btn.text:SetPoint("LEFT", 4, 0);
+        btn.text:SetPoint("LEFT", 4 + ind_w, 0);
         btn.text:SetPoint("RIGHT", -4, 0);
         btn.text:SetTextColor(unpack(base_color));
-        btn:SetSize(math.min(col.w, math.ceil(btn.text:GetUnboundedStringWidth())) + 8, 16);
+        btn:SetSize(math.min(col.w, math.ceil(btn.text:GetUnboundedStringWidth())) + 8 + ind_w, 16);
         local y = page.header_y;
         if justify == "RIGHT" then
             btn:SetPoint("TOPRIGHT", page, "TOPLEFT", col.x + col.w + 4, y);
         else
-            btn:SetPoint("TOP", page, "TOPLEFT", col.x + col.w/2, y);
+            btn:SetPoint("TOP", page, "TOPLEFT", col.x + col.w/2 - ind_w/2, y);
         end
         if on_click then
+            add_sort_indicator(btn, btn.text, 14, descending);
             btn.hl = btn:CreateTexture(nil, "BACKGROUND");
             btn.hl:SetPoint("TOPLEFT", 0, 2);
             btn.hl:SetPoint("BOTTOMRIGHT", 0, -2);
@@ -610,19 +616,14 @@ local function create_book_catalogue(sb, container, open_sc_tab)
         local sort_keys = spell_browser_sort_keys;
         page.header_lvl = header_button(page, L["Level"], cols.lvl, "CENTER", function()
             set_sort(sort_keys.lvl);
-        end);
+        end, false);
         page.header_per_sec = header_button(page, L["Per second"], cols.per_sec, "RIGHT", function()
             set_sort(cat.sort_key == sort_keys.dps and sort_keys.hps or sort_keys.dps);
-        end);
+        end, true);
         page.header_per_cost = header_button(page, L["Per cost"], cols.per_cost, "RIGHT", function()
             set_sort(cat.sort_key == sort_keys.dpc and sort_keys.hpc or sort_keys.dpc);
-        end);
+        end, true);
         header_button(page, L["Acquisition"], cols.cost, "RIGHT");
-
-        page.sort_icon = page:CreateTexture(nil, "ARTWORK");
-        page.sort_icon:SetSize(14, 14);
-        page.sort_icon:SetTexture(role_icons);
-        page.sort_icon:Hide();
 
         page.content = CreateFrame("Frame", nil, page);
         page.content:SetAllPoints();
@@ -660,26 +661,11 @@ local function create_book_catalogue(sb, container, open_sc_tab)
         page.header_lvl:SetShown(key ~= sort_keys.lvl);
         page.header_per_sec.text:SetTextColor(unpack(per_sec_color));
         page.header_per_cost.text:SetTextColor(unpack(per_cost_color));
-        local active, heal;
-        if key == sort_keys.dps or key == sort_keys.hps then
-            active = page.header_per_sec;
-            heal = key == sort_keys.hps;
-        elseif key == sort_keys.dpc or key == sort_keys.hpc then
-            active = page.header_per_cost;
-            heal = key == sort_keys.hpc;
-        end
-        if not active then
-            page.sort_icon:Hide();
-            return;
-        end
-        if heal then
-            page.sort_icon:SetTexCoord(0.25, 0.5, 0.0, 0.25);
-        else
-            page.sort_icon:SetTexCoord(0.25, 0.5, 0.25, 0.5);
-        end
-        page.sort_icon:ClearAllPoints();
-        page.sort_icon:SetPoint("RIGHT", active, "LEFT", 2, 0);
-        page.sort_icon:Show();
+        set_sort_indicator(page.header_lvl, nil);
+        set_sort_indicator(page.header_per_sec,
+            (key == sort_keys.dps and "dmg") or (key == sort_keys.hps and "heal") or nil);
+        set_sort_indicator(page.header_per_cost,
+            (key == sort_keys.dpc and "dmg") or (key == sort_keys.hpc and "heal") or nil);
     end
 
     local function render_row(row, v, by_lvl, lvl, mode)
