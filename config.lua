@@ -430,6 +430,15 @@ local migrations = {
             settings.compared_spells = {};
         end
     end,
+    -- hunter defaults gained Spirit and spell damage, saved hunter lines turn them on once
+    function(settings)
+        local hunter = settings.stat_lines and settings.stat_lines.HUNTER;
+        if hunter then
+            hunter["attr.spi"] = true;
+            hunter["spell.power"] = true;
+            hunter["spell.dmg"] = true;
+        end
+    end,
 };
 default_settings.settings_rev = #migrations;
 

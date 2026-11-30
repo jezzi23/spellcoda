@@ -5,7 +5,7 @@ local attr                              = sc.attr;
 local powers                            = sc.powers;
 local schools                           = sc.schools;
 local cr_weights                        = sc.scaling.cr_weights;
-local spirit_mana_regen                 = sc.scaling.spirit_mana_regen;
+local spirit_mana_regen                 = sc.utils.spirit_mana_regen;
 local combat_ratings                    = sc.utils.combat_ratings;
 local client_matches                    = sc.utils.client_matches;
 local client_flags                      = sc.client_flags;
@@ -110,7 +110,8 @@ end
 local class_default_specs = {
     WARRIOR = { attr = "str agi sta",           res = "health",             cols = "melee",             def = "armor defense dodge parry block" },
     ROGUE   = { attr = "str agi sta",           res = "health",             cols = "melee",             def = "dodge" },
-    HUNTER  = { attr = "agi sta int",           res = "health mana regen",  cols = "melee ranged",      def = "" },
+    HUNTER  = { attr = "agi sta int spi",       res = "health mana regen",  cols = "melee ranged",      def = "",
+                cells = "spell.power spell.dmg" },
     MAGE    = { attr = "int spi sta",           res = "health mana regen",  cols = "spell",             def = "" },
     WARLOCK = { attr = "int spi sta",           res = "health mana regen",  cols = "spell",             def = "" },
     PRIEST  = { attr = "int spi sta",           res = "health mana regen",  cols = "spell heal",        def = "" },
@@ -141,6 +142,9 @@ local function class_defaults(class)
         end
         for k in spec.def:gmatch("%S+") do
             t["def."..k] = true;
+        end
+        for id in (spec.cells or ""):gmatch("%S+") do
+            t[id] = true;
         end
         for _, k in ipairs(ability_keys) do
             t["abil."..k] = true;
@@ -213,7 +217,7 @@ local function mana_regen(s)
     local loadout = s.loadout;
     local spirit = loadout.stats[attr.spirit] + effects.by_attr.stat_flat[attr.spirit];
     local intellect = loadout.stats[attr.intellect] + effects.by_attr.stat_flat[attr.intellect];
-    local mp2_not_casting = spirit_mana_regen(spirit, intellect);
+    local spirit_regen = spirit_mana_regen(loadout.lvl, spirit, intellect);
 
     local mp5 = effects.raw.mp5_flat
         +
@@ -223,10 +227,10 @@ local function mana_regen(s)
 
     local mp1_casting =
         0.2 * mp5 +
-        0.5 * mp2_not_casting * math.max(0, math.min(1.0, effects.raw.regen_while_casting));
+        spirit_regen * math.max(0, math.min(1.0, effects.raw.regen_while_casting));
     local mp1_not_casting =
         0.2 * mp5 +
-        0.5 * mp2_not_casting;
+        spirit_regen;
     return mp1_casting, mp1_not_casting;
 end
 

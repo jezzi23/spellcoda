@@ -58,7 +58,7 @@ local get_buff                                      = sc.buffs.get_buff;
 local get_buff_by_lname                             = sc.buffs.get_buff_by_lname;
 
 local dps_per_ap                                    = sc.scaling.dps_per_ap;
-local spirit_mana_regen                             = sc.scaling.spirit_mana_regen;
+local spirit_mana_regen                             = sc.utils.spirit_mana_regen;
 local cr_weights                                    = sc.scaling.cr_weights;
 
 local effect_flags                                  = sc.calc.effect_flags;
@@ -2989,10 +2989,11 @@ local function cast_until_oom(spell_effect, spell, stats, loadout, effects, calc
     local spirit = loadout.stats[attr.spirit] + effects.by_attr.stat_flat[attr.spirit];
     local intellect = loadout.stats[attr.intellect] + effects.by_attr.stat_flat[attr.intellect];
 
-    local mp2_not_casting = spirit_mana_regen(spirit, intellect);
+    local spirit_regen = spirit_mana_regen(loadout.lvl, spirit, intellect);
 
     if not calculating_weights then
-        mp2_not_casting = math_ceil(mp2_not_casting);
+        -- whole mana per 2 s tick
+        spirit_regen = 0.5 * math_ceil(2 * spirit_regen);
     end
     local mp5 = effects.raw.mp5_flat
         +
@@ -3003,7 +3004,7 @@ local function cast_until_oom(spell_effect, spell, stats, loadout, effects, calc
 
     local mp1_casting =
         0.2 * mp5 +
-        0.5 * mp2_not_casting * math_max(0, math_min(1.0, effects.raw.regen_while_casting));
+        spirit_regen * math_max(0, math_min(1.0, effects.raw.regen_while_casting));
 
     --  don't use dynamic mana regen lua api for now
     --calculating_weights = true;
@@ -3173,11 +3174,11 @@ local function resource_regen_info(info, spell, spell_id, loadout, effects, eval
         local intellect = loadout.stats[attr.intellect] + effects.by_attr.stat_flat[attr.intellect];
         -- Prevents combat casting regen % gained from this ability affecting this evaluation
         -- This becomes mana restored otherwise not gained from normal % regen while casting
-        -- spirit regen is per 2 s and mp5 per 5 s, scaled to the tick (1 s on forever, 2 s elsewhere)
+        -- spirit regen is per 1 s and mp5 per 5 s, scaled to the tick (1 s on forever, 2 s elsewhere)
         -- without a periodic component info.tick_time is not set by this spell, nothing restored over time
         local tick_time = periodic and info.tick_time or 0;
         info.tick_restored =
-            (1.0 - casting_regen + info.tick_restored) * spirit_mana_regen(spirit, intellect) * 0.5 * tick_time
+            (1.0 - casting_regen + info.tick_restored) * spirit_mana_regen(loadout.lvl, spirit, intellect) * tick_time
             +
             info.tick_restored * 0.2 * tick_time * effects.raw.mp5_flat; -- NOTE: mp5 does benefit from the modifier too
 

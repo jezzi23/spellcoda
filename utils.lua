@@ -237,6 +237,23 @@ local function format_number_signed_colored(val, max_accuracy_digits)
 end
 
 -- Helper functions
+-- mana per second from spirit while not casting
+local function spirit_mana_regen(lvl, spirit, intellect)
+    local by_lvl = sc.mana_regen_per_spirit_by_lvl;
+    if not by_lvl then
+        return 0;
+    end
+    local scaling = sc.scaling;
+    local regen = (by_lvl[lvl] or 0) * spirit;
+    if scaling.mana_regen_sqrt_int then
+        regen = regen * math.sqrt(intellect);
+    end
+    regen = scaling.mana_regen_base + regen;
+    if scaling.mana_regen_cap_per_spirit then
+        regen = math.min(regen, scaling.mana_regen_cap_per_spirit * spirit);
+    end
+    return 0.001 + regen;
+end
 local function spell_coef_lvl_adjusted(coef, lvl_req)
     local coef_mod = 1.0;
     if (lvl_req ~= 0) then
@@ -516,6 +533,7 @@ utils.request_item_data             = request_item_data;
 utils.item_data_received            = item_data_received;
 utils.table_from_schema             = table_from_schema;
 utils.combat_ratings                = combat_ratings;
+utils.spirit_mana_regen             = spirit_mana_regen;
 
 sc.utils = utils;
 sc.ext = {};

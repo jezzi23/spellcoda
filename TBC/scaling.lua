@@ -11,12 +11,6 @@ local hp_per_stam = 10;
 local armor_per_agi = 2;
 local block_value_per_str = 0.05;
 
-local function spirit_mana_regen(spirit, intellect)
-    -- src: https://www.wowhead.com/tbc/guide/classic-the-burning-crusade-stats-overview
-    local mp2 = math.sqrt(intellect)*spirit*0.018654 + 0.002;
-    return mp2;
-end
-
 if class == classes.warrior then
     sc.ap_per_str = 2;
     sc.ap_per_agi = 0;
@@ -81,7 +75,8 @@ local cr_weights = {
 
 ----------------------------------------------------------------------------------------------------
 scaling.dps_per_ap                       = dps_per_ap;
-scaling.spirit_mana_regen                = spirit_mana_regen;
+scaling.mana_regen_base                  = 0;
+scaling.mana_regen_sqrt_int              = true;
 scaling.mana_per_int                     = mana_per_int;
 scaling.hp_per_stam                      = hp_per_stam;
 scaling.armor_per_agi                    = armor_per_agi;

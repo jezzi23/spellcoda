@@ -14,19 +14,10 @@ local hp_per_stam = 10;
 local armor_per_agi = 2;
 local block_value_per_str = 0.05;
 
-local function spirit_mana_regen(spirit)
-    -- src: https://wowwiki-archive.fandom.com/wiki/Spirit
-    -- without mp5
-    local mp2 = 0;
-    if class == "PRIEST" or class == "MAGE" then
-        mp2 = (13 + spirit / 4);
-    elseif class == "DRUID" or class == "SHAMAN" or class == "PALADIN" then
-        mp2 = (15 + spirit / 5);
-    elseif class == "WARLOCK" then
-        mp2 = (8 + spirit / 4);
-    end
-    return mp2;
-end
+-- src: in game GetManaRegen probes
+local mana_regen_base = ({
+    PRIEST = 6.25, MAGE = 6.25, DRUID = 7.5, SHAMAN = 7.5, PALADIN = 7.5, HUNTER = 7.5, WARLOCK = 7.5,
+})[class] or 0;
 
 if class == classes.warrior then
     sc.ap_per_str = 2;
@@ -91,7 +82,8 @@ local cr_weights = {
 };
 
 scaling.dps_per_ap                       = dps_per_ap;
-scaling.spirit_mana_regen                = spirit_mana_regen;
+scaling.mana_regen_base                  = mana_regen_base;
+scaling.mana_regen_cap_per_spirit        = 0.25;
 scaling.mana_per_int                     = mana_per_int;
 scaling.hp_per_stam                      = hp_per_stam;
 scaling.armor_per_agi                    = armor_per_agi;
