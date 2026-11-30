@@ -114,7 +114,35 @@ local function item_planner_add_slot(item_link)
     return false
 end
 
-local function update_calculator_item_frame(frame, allow_empty)
+-- a glow texture pulsing twice to show that something just changed; returns the function that plays it
+local function add_flash(glow, peak)
+    glow:SetBlendMode("ADD");
+    glow:SetAlpha(0);
+    local flash = glow:CreateAnimationGroup();
+    for i, v in ipairs({ { 0, peak, 0.12 }, { peak, 0, 0.3 }, { 0, peak, 0.12 }, { peak, 0, 0.45 } }) do
+        local a = flash:CreateAnimation("Alpha");
+        a:SetFromAlpha(v[1]);
+        a:SetToAlpha(v[2]);
+        a:SetDuration(v[3]);
+        a:SetOrder(i);
+    end
+    return function()
+        flash:Stop();
+        flash:Play();
+    end;
+end
+
+-- arrow.flash(): an added copy of the arrow texture lights it up
+local function add_arrow_flash(arrow, parent, tex_path, rotation)
+    local glow = parent:CreateTexture(nil, "OVERLAY", nil, 7);
+    glow:SetTexture(tex_path);
+    glow:SetTexCoord(arrow:GetTexCoord());
+    glow:SetRotation(rotation);
+    glow:SetAllPoints(arrow);
+    arrow.flash = add_flash(glow, 1);
+end
+
+local function update_calculator_item_frame(frame)
 
     local link = frame.link;
     local quality, tex, ilvl;
@@ -133,6 +161,7 @@ local function update_calculator_item_frame(frame, allow_empty)
             local c = ITEM_QUALITY_COLORS[quality];
             --frame.bg:SetVertexColor(c.r, c.g, c.b, 1);
             frame.border:SetVertexColor(c.r, c.g, c.b, 1);
+            frame.border:Show();
             frame.ilvl_fstr:SetTextColor(c.r, c.g, c.b, 1);
         else
             --frame.bg:SetVertexColor(1, 1, 1, 1);
@@ -142,14 +171,7 @@ local function update_calculator_item_frame(frame, allow_empty)
     else
         frame.icon:Hide();
         frame.ilvl_fstr:Hide();
-        if allow_empty then
-            local c = ITEM_QUALITY_COLORS[0];
-            frame.border:SetVertexColor(c.r, c.g, c.b, 1);
-        else
-            frame.border:Hide();
-        end
-        --frame.border:SetVertexColor(1, 1, 1, 1);
-        --frame.bg:Show();
+        frame.border:Hide();
     end
 end
 
@@ -342,8 +364,14 @@ local function update_calculator_item_planner()
             local slot_info = working_item_plan[slot];
             anything = true;
             v.new.link = slot_info.link;
-            update_calculator_item_frame(v.new, true);
+            update_calculator_item_frame(v.new);
 
+            -- gems are part of the link
+            local plan_key = (slot_info.link or "")..":"..(slot_info.enchant_id or 0);
+            if v.plan_key and v.plan_key ~= plan_key then
+                v.arrow.flash();
+            end
+            v.plan_key = plan_key;
             v.arrow:Show();
             v.new:Show();
             v.cancel:Show();
@@ -370,6 +398,7 @@ local function update_calculator_item_planner()
             end
         else
             v.new.link = nil;
+            v.plan_key = nil;
             v.arrow:Hide();
             v.new:Hide();
 
@@ -1154,29 +1183,76 @@ local function create_calculator_items_subframe(pframe)
         "AmmoSlot",
     };
 
-    local slot_padding = 6;
-    local slot_size = 30;
+    local slot_size = 28;
+    -- the item button frame of the classic character sheet, drawn over the icon
+    local function add_slot_frame(f)
+        local t = f:CreateTexture(nil, "ARTWORK", nil, 1);
+        t:SetTexture("Interface\\Buttons\\UI-Quickslot2");
+        t:SetSize(slot_size * 64 / 37, slot_size * 64 / 37);
+        t:SetPoint("CENTER");
+    end
+    local slot_padding = 9;
+    -- the visible width of the cell border; a cell reaches half the gap plus half of it past the icon, so two
+    -- neighbouring cells share one border
+    local cell_border = 5;
+    local panel_pad = (slot_padding + cell_border) / 2;
+    local cell_fill = {
+        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+        tile = true,
+        tileSize = 32,
+        insets = { left = 4, right = 4, top = 4, bottom = 4 },
+    };
+    local cell_edge = {
+        edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+        edgeSize = 16,
+    };
+    local cell_filled = {
+        bgFile = cell_fill.bgFile,
+        tile = true,
+        tileSize = 32,
+        insets = cell_fill.insets,
+        edgeFile = cell_edge.edgeFile,
+        edgeSize = cell_edge.edgeSize,
+    };
+    local function slot_cell(parent, backdrop)
+        local cell = CreateFrame("Frame", nil, parent, "BackdropTemplate");
+        cell:SetBackdrop(backdrop);
+        if backdrop.bgFile then
+            cell:SetBackdropColor(1, 1, 1, 0.9);
+        end
+        if backdrop.edgeFile then
+            cell:SetBackdropBorderColor(0.8, 0.7, 0.5, 1);
+        end
+        return cell;
+    end
+    local cancel_gap = panel_pad + 2;
     -- between a slot and its planned item, the arrow sits in it
-    local plan_gap = 14;
+    local plan_gap = 22;
     local gem_icon_size = 10;
+    -- gems, then enchant and socket bonus, past the planned item's frame
+    local gems_offset = 3 + gem_icon_size;
+    local enchant_offset = gems_offset + gem_icon_size + 3;
+    -- the planned item's frame also holds its gems and enchant
+    local plan_extras = enchant_offset + 4;
     local cancel_size = 16;
     -- the strip below the divider at the bottom
     local bottom_strip_height = 36;
+    local weapons_row_y = bottom_strip_height + cancel_size + cancel_gap + 1;
     local slots_realign_to = {
         HeadSlot = {
             align_from = "LEFT", panchor = "TOPLEFT",
-            px_offset = cancel_size + 2, py_offset = -26,
+            px_offset = cancel_size + cancel_gap, py_offset = -26,
             x_between = 0, y_between = -(slot_size + slot_padding)
         },
         HandsSlot = {
             align_from = "RIGHT", panchor = "TOPRIGHT",
-            px_offset = -(cancel_size + 2), py_offset = -26,
+            px_offset = -(cancel_size + cancel_gap), py_offset = -26,
             x_between = 0, y_between = -(slot_size + slot_padding)
         },
         -- centred between the columns: the middle of the four slots
         MainHandSlot = {
             align_from = "BOTTOM", panchor = "BOTTOM",
-            px_offset = -1.5 * (slot_size + slot_padding), py_offset = bottom_strip_height + cancel_size + 4,
+            px_offset = -1.5 * (slot_size + slot_padding), py_offset = weapons_row_y,
             x_between = slot_size + slot_padding, y_between = 0
         },
     };
@@ -1185,10 +1261,10 @@ local function create_calculator_items_subframe(pframe)
 
     -- between the columns like on the character sheet, under the slots (the weapons row covers its feet); shown
     -- instead of the tip once the plan has changes, drag to rotate
-    local model_inset = cancel_size + 2 + 3 * slot_size + plan_gap + 5;
+    local model_inset = cancel_size + cancel_gap + 2 * slot_size + plan_gap + plan_extras + panel_pad + 3;
     -- the top of the weapons' planned item boxes; the camera leaves about 40 empty below the feet and above the head,
     -- the model starts at the top of the subframe (higher would cover the subtabs)
-    local weapons_plan_top = bottom_strip_height + cancel_size + 4 + slot_size + plan_gap + 2 * slot_size + 1;
+    local weapons_plan_top = weapons_row_y + 2 * slot_size + plan_gap + plan_extras + panel_pad + 1;
     local function plan_cursor_item()
         local kind, _, link = GetCursorInfo();
         if kind ~= "item" or not link or not item_planner_add_slot(link) then
@@ -1286,6 +1362,7 @@ local function create_calculator_items_subframe(pframe)
 
         -- SOURCE ITEM SLOT FRAME
         local slotf = CreateFrame("Frame", nil, pframe.items);
+        slotf:SetFrameLevel(pframe.items:GetFrameLevel() + 3);
 
         slotf:SetSize(slot_size, slot_size);
         slotf:SetPoint(
@@ -1308,6 +1385,7 @@ local function create_calculator_items_subframe(pframe)
         slotf.bg:SetAllPoints(slotf);
         slotf.bg:SetTexture(empty_tex);
         slotf.bg:SetVertexColor(0.6, 0.6, 0.6, 1);
+        add_slot_frame(slotf);
 
         slotf.icon = slotf:CreateTexture(nil, "ARTWORK");
         slotf.icon:SetAllPoints(slotf);
@@ -1353,6 +1431,7 @@ local function create_calculator_items_subframe(pframe)
         f:SetTexCoord(0.3, 0.7, 0.3, 0.7);
         f:SetSize(8, 8);
         f.slot = slot_id;
+        local arrow_rotation = 0;
         if pos.align_from == "LEFT" then
             slotf.expand_point = "RIGHT";
             slotf.expand_y_dir = 0;
@@ -1362,15 +1441,19 @@ local function create_calculator_items_subframe(pframe)
             slotf.expand_y_dir = 0;
             slotf.expand_x_dir = -1;
             f:SetRotation(3.14592);
+            arrow_rotation = 3.14592;
         else
             slotf.expand_point = "TOP";
             slotf.expand_y_dir = 1;
             slotf.expand_x_dir = 0;
             f:SetRotation(3.14592/2);
+            arrow_rotation = 3.14592/2;
         end
         local arrowf = f;
+        add_arrow_flash(arrowf, slotf, arrow_tex_path, arrow_rotation);
 
-        f:SetPoint(slotf.expand_point, 11*slotf.expand_x_dir, 11*slotf.expand_y_dir);
+        local arrow_offset = plan_gap / 2 + 4;
+        f:SetPoint(slotf.expand_point, arrow_offset*slotf.expand_x_dir, arrow_offset*slotf.expand_y_dir);
         f:SetScript("OnEnter", function(self)
 
             if not self.slot or not working_item_plan[self.slot] then
@@ -1417,8 +1500,29 @@ local function create_calculator_items_subframe(pframe)
         end);
 
 
-        -- DESTINATION ITEM SLOT FRAME
+        -- DESTINATION ITEM SLOT FRAME, in a cell that also holds its gems and enchant
+        local new_cell = slot_cell(slotf, cell_filled);
         local new_itemf = CreateFrame("Frame", nil, slotf);
+        new_itemf:SetFrameLevel(new_cell:GetFrameLevel() + 1);
+        new_cell:SetPoint(
+            "TOPLEFT",
+            new_itemf,
+            "TOPLEFT",
+            -panel_pad + math.min(0, plan_extras * slotf.expand_x_dir),
+            panel_pad + plan_extras * slotf.expand_y_dir
+        );
+        new_cell:SetSize(
+            slot_size + 2 * panel_pad + plan_extras * math.abs(slotf.expand_x_dir),
+            slot_size + 2 * panel_pad + plan_extras * slotf.expand_y_dir
+        );
+        -- follows the item's own shown flag, also while the planner is hidden
+        local function sync_new_cell()
+            new_cell:SetShown(new_itemf:IsShown());
+        end
+        sync_new_cell();
+        hooksecurefunc(new_itemf, "Show", sync_new_cell);
+        hooksecurefunc(new_itemf, "Hide", sync_new_cell);
+        hooksecurefunc(new_itemf, "SetShown", sync_new_cell);
 
         new_itemf:SetSize(slot_size, slot_size);
         new_itemf:SetPoint(
@@ -1432,6 +1536,7 @@ local function create_calculator_items_subframe(pframe)
         new_itemf.bg:SetAllPoints(new_itemf);
         new_itemf.bg:SetTexture(empty_tex);
         new_itemf.bg:SetVertexColor(0.6, 0.6, 0.6, 1);
+        add_slot_frame(new_itemf);
 
         new_itemf.icon = new_itemf:CreateTexture(nil, "ARTWORK");
         new_itemf.icon:SetAllPoints(new_itemf);
@@ -1444,21 +1549,10 @@ local function create_calculator_items_subframe(pframe)
         new_itemf.ilvl_fstr:SetPoint("TOP", 0, -1);
 
         new_itemf.border = new_itemf:CreateTexture(nil, "OVERLAY");
-        new_itemf.border:SetAllPoints(new_itemf);
-        new_itemf.border:SetTexture("Interface\\PaperDoll\\UI-PaperDoll-Slot-Border");
-
-        new_itemf.border = new_itemf:CreateTexture(nil, "OVERLAY");
         new_itemf.border:SetTexture("Interface\\Common\\WhiteIconFrame");
         new_itemf.border:SetBlendMode("BLEND");
-        new_itemf.border:SetSize(
-            slot_size+4 + slot_size*math.abs(slotf.expand_x_dir),
-            slot_size+4 + slot_size*math.abs(slotf.expand_y_dir)
-        );
-        new_itemf.border:SetPoint(
-            pos.align_from,
-            -3*slotf.expand_x_dir,
-            -3*slotf.expand_y_dir
-        );
+        new_itemf.border:SetSize(slot_size+2, slot_size+2);
+        new_itemf.border:SetPoint("TOPLEFT", -1, 1);
 
         new_itemf:SetScript("OnEnter", function(self)
             if self.link then
@@ -1483,8 +1577,8 @@ local function create_calculator_items_subframe(pframe)
             gemf:SetSize(gem_icon_size, gem_icon_size);
             gemf:SetPoint(
                 slotf.expand_point,
-                13*slotf.expand_x_dir - 18*slotf.expand_y_dir + i*9*slotf.expand_y_dir,
-                13*slotf.expand_y_dir + 18*math.abs(slotf.expand_x_dir) - i*9*math.abs(slotf.expand_x_dir)
+                gems_offset*slotf.expand_x_dir - 18*slotf.expand_y_dir + i*9*slotf.expand_y_dir,
+                gems_offset*slotf.expand_y_dir + 18*math.abs(slotf.expand_x_dir) - i*9*math.abs(slotf.expand_x_dir)
             );
 
             gemf.bg = gemf:CreateTexture(nil, "BACKGROUND");
@@ -1543,8 +1637,8 @@ local function create_calculator_items_subframe(pframe)
         f:SetPoint(
             slotf.expand_point,
             new_itemf,
-            26*slotf.expand_x_dir + 10*slotf.expand_y_dir,
-            -10*math.abs(slotf.expand_x_dir) + 26*slotf.expand_y_dir
+            enchant_offset*slotf.expand_x_dir + 10*slotf.expand_y_dir,
+            -10*math.abs(slotf.expand_x_dir) + enchant_offset*slotf.expand_y_dir
         );
         f.id = 0;
 
@@ -1566,8 +1660,8 @@ local function create_calculator_items_subframe(pframe)
 
         enchantf:SetPoint(
             slotf.expand_point,
-            26*slotf.expand_x_dir - 9*slotf.expand_y_dir,
-            9*math.abs(slotf.expand_x_dir) + 26*slotf.expand_y_dir
+            enchant_offset*slotf.expand_x_dir - 9*slotf.expand_y_dir,
+            9*math.abs(slotf.expand_x_dir) + enchant_offset*slotf.expand_y_dir
         );
 
         enchantf.bg = enchantf:CreateTexture(nil, "BACKGROUND");
@@ -1645,7 +1739,7 @@ local function create_calculator_items_subframe(pframe)
             update_calculator_item_planner();
         end);
 
-        local cancel_offset = -(cancel_size + 2);
+        local cancel_offset = -(cancel_size + cancel_gap);
         cancelf:SetPoint(pos.align_from, cancel_offset * slotf.expand_x_dir, cancel_offset * slotf.expand_y_dir);
         cancelf:SetSize(cancel_size, cancel_size);
         cancelf:SetText("x");
@@ -1671,6 +1765,29 @@ local function create_calculator_items_subframe(pframe)
 
         };
     end
+
+    -- a panel behind each slot column and the weapons row
+    -- slots in order down a column or along a row: a dark panel under them and a bordered cell around each slot;
+    -- neighbouring cells overlap by the border's width, so a border between two slots is drawn once like the outer one
+    local function slot_panel(slot_names, across)
+        local frame_slots = pframe.items.slots;
+        local slotfs = {};
+        for k, name in ipairs(slot_names) do
+            slotfs[k] = frame_slots[GetInventorySlotInfo(name)].old;
+        end
+        local panel = slot_cell(pframe.items, cell_fill);
+        panel:SetFrameLevel(pframe.items:GetFrameLevel() + 1);
+        panel:SetPoint("TOPLEFT", slotfs[1], "TOPLEFT", -panel_pad, panel_pad);
+        panel:SetPoint("BOTTOMRIGHT", slotfs[#slotfs], "BOTTOMRIGHT", panel_pad, -panel_pad);
+        for _, slotf in ipairs(slotfs) do
+            local cell = slot_cell(panel, cell_edge);
+            cell:SetPoint("TOPLEFT", slotf, "TOPLEFT", -panel_pad, panel_pad);
+            cell:SetPoint("BOTTOMRIGHT", slotf, "BOTTOMRIGHT", panel_pad, -panel_pad);
+        end
+    end
+    slot_panel({ "HeadSlot", "NeckSlot", "ShoulderSlot", "BackSlot", "ChestSlot", "ShirtSlot", "TabardSlot", "WristSlot" });
+    slot_panel({ "HandsSlot", "WaistSlot", "LegsSlot", "FeetSlot", "Finger0Slot", "Finger1Slot", "Trinket0Slot", "Trinket1Slot" });
+    slot_panel({ "MainHandSlot", "SecondaryHandSlot", "RangedSlot", "AmmoSlot" }, true);
 
     local handle_player_links = function(link)
         if __sc_frame:IsShown() and __sc_frame.calculator_frame:IsShown() then
@@ -1790,7 +1907,7 @@ local function create_calculator_items_subframe(pframe)
     -- the two buttons above the divider, either side of the weapons row and level with it
     local weapons_row_width = 4 * slot_size + 3 * slot_padding;
     local side_button_max_width = (pframe.items:GetWidth() - weapons_row_width) / 2 - 10;
-    local side_button_y = bottom_strip_height + cancel_size + 4 + (slot_size - 22) / 2;
+    local side_button_y = weapons_row_y + (slot_size - 22) / 2;
     local function side_button(text)
         local btn = CreateFrame("Button", nil, pframe.items, "UIPanelButtonTemplate");
         btn:SetHeight(22);
@@ -2567,7 +2684,17 @@ local function create_sw_ui_calculator_frame(pframe)
         return stats_sheet(active_loadout(), pframe.stats_effects, pframe.stats_effects_diffed);
     end
     -- the tooltip takes no mouse input: the wheel over the box moves a window of rows, the bar only shows where it is
-    local box_tooltip_rows = 30;
+    -- as many rows as the screen holds: line height is the font size plus the tooltip's 2 px line spacing
+    local function box_tooltip_line_height(font_obj, fallback)
+        local _, size = font_obj and font_obj:GetFont();
+        return (size or fallback) + 2;
+    end
+    local function box_tooltip_rows_fitting(n_hint_lines)
+        local screen = UIParent:GetHeight() * UIParent:GetEffectiveScale() / GameTooltip:GetEffectiveScale();
+        local row_h = box_tooltip_line_height(GameTooltipText, 12);
+        local fixed = 40 + box_tooltip_line_height(GameTooltipHeaderText, 14) + (n_hint_lines + 1) * row_h;
+        return math.max(10, math.floor((screen - fixed) / row_h));
+    end
     local scroll_bar = CreateFrame("Frame", nil, GameTooltip);
     scroll_bar:SetPoint("TOPRIGHT", -4, -6);
     scroll_bar:SetPoint("BOTTOMRIGHT", -4, 6);
@@ -2587,7 +2714,7 @@ local function create_sw_ui_calculator_frame(pframe)
         end
         scroll_thumb:ClearAllPoints();
         scroll_thumb:SetPoint("TOP", scroll_bar, "TOP", 0, -h * (s.first - 1) / s.total);
-        scroll_thumb:SetHeight(math.max(4, h * box_tooltip_rows / s.total));
+        scroll_thumb:SetHeight(math.max(4, h * s.rows / s.total));
     end
     scroll_bar:SetScript("OnSizeChanged", place_scroll_thumb);
     -- row stripes, anchored to the line's left and right texts so no width is measured
@@ -2635,11 +2762,17 @@ local function create_sw_ui_calculator_frame(pframe)
     end
     local function box_tooltip_body(owner, hint, rows, shortened)
         local total = #rows;
-        box_tooltip_hint(hint, total > box_tooltip_rows, shortened);
+        local hint_lines = shortened and 2 or 1;
+        local max_rows = box_tooltip_rows_fitting(hint_lines);
+        local scrolls = total > max_rows;
+        if scrolls then
+            max_rows = box_tooltip_rows_fitting(hint_lines + 1);
+        end
+        box_tooltip_hint(hint, scrolls, shortened);
         local first, last = 1, total;
-        if total > box_tooltip_rows then
-            first = math.max(1, math.min(owner.scroll_row or 1, total - box_tooltip_rows + 1));
-            last = first + box_tooltip_rows - 1;
+        if scrolls then
+            first = math.max(1, math.min(owner.scroll_row or 1, total - max_rows + 1));
+            last = first + max_rows - 1;
         end
         owner.scroll_row = first;
         local striped, nth = {}, 0;
@@ -2664,8 +2797,8 @@ local function create_sw_ui_calculator_frame(pframe)
         for k, line in ipairs(striped) do
             stripe_line(k, line);
         end
-        if total > box_tooltip_rows then
-            scroll_bar.window = { first = first, total = total };
+        if scrolls then
+            scroll_bar.window = { first = first, total = total, rows = max_rows };
             scroll_bar:Show();
             place_scroll_thumb();
         end
@@ -2746,6 +2879,7 @@ local function create_sw_ui_calculator_frame(pframe)
         arrow:SetTexCoord(0.3, 0.7, 0.3, 0.7);
         arrow:SetSize(flow_arrow_size, flow_arrow_size);
         arrow:SetPoint("TOPLEFT", box_x + box_spacing, pframe.y_offset - (30 - flow_arrow_size) / 2);
+        add_arrow_flash(arrow, pframe, arrow_tex_path, 0);
         box_x = box_x + flow_arrow_space;
         return arrow;
     end
@@ -2781,24 +2915,11 @@ local function create_sw_ui_calculator_frame(pframe)
         arrow:SetSize(8, 8);
         arrow:SetRotation(-3.14592/4);
 
-        -- box.flash(): a gold glow pulsing twice, for a result that just changed
+        -- box.flash(): a gold glow over the box, for a result that just changed
         local glow = box:CreateTexture(nil, "OVERLAY");
         glow:SetAllPoints(box);
         glow:SetColorTexture(1, 0.8, 0, 1);
-        glow:SetBlendMode("ADD");
-        glow:SetAlpha(0);
-        local flash = glow:CreateAnimationGroup();
-        for i, v in ipairs({ { 0, 0.4, 0.12 }, { 0.4, 0, 0.3 }, { 0, 0.4, 0.12 }, { 0.4, 0, 0.45 } }) do
-            local a = flash:CreateAnimation("Alpha");
-            a:SetFromAlpha(v[1]);
-            a:SetToAlpha(v[2]);
-            a:SetDuration(v[3]);
-            a:SetOrder(i);
-        end
-        box.flash = function()
-            flash:Stop();
-            flash:Play();
-        end;
+        box.flash = add_flash(glow, 0.4);
         return box;
     end
 

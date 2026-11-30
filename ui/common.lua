@@ -171,6 +171,7 @@ local function update_calc_list(was_rearranged, loadout, effects, effects_diffed
         frame.sheet_area.flash();
     end
     if spells_changed then
+        frame.flow_arrow_spells.flash();
         frame.spells_area.flash();
     end
     frame.shown_stats_result = frame.diffs_txt;
