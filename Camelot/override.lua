@@ -136,6 +136,9 @@ elseif sc.class == sc.classes.druid then
     for _, v in pairs(rank_seqs[spids.lifebloom]) do
         spells[v].periodic.coef = 0.051;
     end
+    for _, v in pairs(rank_seqs[spids.thorns]) do
+        spells[v].direct.coef = 0.06;
+    end
     -- cat has a few spells with AP coef not found in game client
     for _, v in pairs(rank_seqs[spids.ferocious_bite]) do
         spells[v].direct.per_cp_coef_ap = 0.03;
@@ -291,6 +294,9 @@ elseif sc.class == sc.classes.paladin then
     if spids.shield_of_righteousness and spells[spids.shield_of_righteousness] then
         spells[spids.shield_of_righteousness].direct.coef = 2.2; -- unconfirmed
         spells[spids.shield_of_righteousness].direct.coef_block_value = true;
+    end
+    for _, v in pairs(rank_seqs[spids.retribution_aura]) do
+        spells[v].direct.coef = 0.06;
     end
 
     -- THREAT
