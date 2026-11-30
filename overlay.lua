@@ -2473,7 +2473,8 @@ local function update_overlay()
 
         for feed, feed_data in pairs(sc.spells_feed.external_feeds) do
             if not feed_data.paused then
-                sc.spells_feed.external_feed_calc(feed, feed_data, loadout, effects);
+                sc.spells_feed.external_feed_calc(feed, feed_data, loadout, effects_before or effects,
+                    effects_before and effects);
 
                 if feed_data.callback_fn then
                     feed_data.callback_fn(feed);

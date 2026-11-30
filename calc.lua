@@ -311,7 +311,7 @@ local function stats_attack_skill(comp, spell, loadout, effects, eval_flags)
 
     if loadout.shapeshift_feral_skill ~= 0 then
         subclass = nil;
-    elseif bit_band(eval_flags, evaluation_flags.fix_weapon_skill_to_level) ~= 0 then
+    elseif bit_band(eval_flags, evaluation_flags.fix_weapon_skill_to_level) ~= 0 or effects.raw.wpn_skill_to_lvl ~= 0 then
         skill = skill - wpn_skill + loadout.lvl * 5;
     end
     return skill, sheet_skill, subclass;

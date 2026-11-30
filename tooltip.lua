@@ -24,7 +24,6 @@ local is_secret                                 = sc.utils.is_secret;
 local update_loadout_and_effects                = sc.loadouts.update_loadout_and_effects;
 local update_loadout_and_effects_diffed_from_ui = sc.loadouts.update_loadout_and_effects_diffed_from_ui;
 local calculator_has_changes                    = sc.loadouts.calculator_has_changes;
-local calculator_changes_weapon                 = sc.loadouts.calculator_changes_weapon;
 local effects_finalize_forced                   = sc.loadouts.effects_finalize_forced;
 local cpy_effects                               = sc.loadouts.cpy_effects;
 local empty_effects                             = sc.loadouts.empty_effects;
@@ -2362,8 +2361,9 @@ local function fixes_weapon_skill(weapon_compared, loadout)
         config.settings.tooltip_item_leveling_skill_normalize;
 end
 
-local function plan_weapon_skill_flag(loadout)
-    if fixes_weapon_skill(calculator_changes_weapon(), loadout) then
+-- the before side of a plan comparison is evaluated with the plan's weapon skill normalization too
+local function plan_weapon_skill_flag(plan_effects)
+    if plan_effects.raw.wpn_skill_to_lvl ~= 0 then
         return evaluation_flags.fix_weapon_skill_to_level;
     end
     return 0;
@@ -2753,7 +2753,7 @@ local function write_spell_tooltip()
         before.valid = false;
         after.valid = false;
 
-        local eval_flags_plan = plan_weapon_skill_flag(spell_tooltip_cached.loadout);
+        local eval_flags_plan = plan_weapon_skill_flag(spell_tooltip_cached.diffed_finalized);
         write_tooltip_spell_info(
             GameTooltip,
             spell,
@@ -3517,7 +3517,7 @@ end
 
 local function fill_plan_cmp(fight_type, loadout, effects_before, effects_after, eval_flags)
     local view = plan_cmp_views[fight_type];
-    eval_flags = bit.bor(eval_flags, plan_weapon_skill_flag(loadout));
+    eval_flags = bit.bor(eval_flags, plan_weapon_skill_flag(effects_after));
     spells_cmp_list(view.cmps[1], 0, GameTooltip, fight_type, loadout, effects_before, effects_after, eval_flags, false);
     view.generation = plan_cmp_generation;
     return view;

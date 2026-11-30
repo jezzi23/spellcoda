@@ -117,6 +117,11 @@ end
 ---     May contain any amount direct and periodic (ot for "over time") subcomponents.
 ---@field stats table        -- Calculated stat fields (filtered by stats_schema)
 ---     Contains more general spell stats for spell which info is computed from.
+---@field info_before table  -- `info` of the character as it is, see `feed:FollowCalculatorPlan()`
+---@field stats_before table -- `stats` of the character as it is
+---     The same tables as `info` and `stats` unless `info` and `stats` hold a calculator plan with changes,
+---     so `entry.info_before ~= entry.info` tells whether the plan makes a difference. Which table they are
+---     can change with every update, read them from the entry each time and do not write into them.
 ---
 --- NOTE: info and stats have many fields and should only be accessed conditionally,
 ---       e.g. based on spell_flags, comp_flags and more
@@ -140,10 +145,15 @@ end
 ---@param stats_schema? string[] Optional list of keys to populate in `entry.stats`
 ---
 ---@param on_overlay_updated_feed_fn? fun(feed: SpellsFeed)
----     Optional callback invoked when SpellCoda's overlay update routine updates this feed
+---     Optional callback invoked after SpellCoda updated this (unpaused) feed automatically.
+---     Automatic updates happen only when something SpellCoda calculates with changed (stats, auras, gear,
+---     talents, form, target, settings, the calculator plan or calculator mode turning on or off), at most at the
+---     overlay's update frequency (Overlay settings). They continue while the overlay is disabled or muted,
+---     unless the feed follows the mute, see `feed:FollowOverlayMute()`.
 ---
 ---@param on_config_changed_fn? fun(feed: SpellsFeed, overlay_muted: boolean, overlay_disabled: boolean)
----     Optional callback invoked when SpellCoda-specific configuration changes
+---     Optional callback invoked when the overlay gets muted (in combat or raids, by its settings) or disabled,
+---     or back.
 ---
 ---@return SpellsFeed feed The newly created spells feed
 ---
@@ -167,16 +177,17 @@ end
 ---
 --- **Lifecycle**
 --- * `feed:Pause()`  
----   Stops the automatic updates that come with SpellCoda's overlay updates.
+---   Stops the automatic updates, a paused feed costs nothing until it is updated or resumed.
 ---   `Update` and `UpdateRelaxed` still update the feed when called.
 ---
 --- * `feed:Resume()`
 --- * `feed:IsPaused(): boolean`
 ---
 --- **Evaluation behavior**
---- * `feed:SetEvalFlags(flags: number)`  
----   Sets evaluation flags used during calculations.  
----   Requires an update to take effect.  
+--- * `feed:SetEvalFlags(flags: number)`
+---   Sets evaluation flags used during calculations.
+---   Requires an update to take effect.
+---   The default is SpellCoda's overlay flags at the time the feed was created.
 ---   See `SpellCoda.evaluation_flags`.
 ---
 --- * `feed:GetEvalFlags(): number`
@@ -185,8 +196,28 @@ end
 ---   If a spell has both healing and damage components, the healing variant is fed.
 ---   Requires an update to take effect.
 ---
---- * `feed:PrioritizeDamage()`  
+--- * `feed:PrioritizeDamage()`
 ---   Same as above, but favors damage.
+---
+--- * `feed:FollowCalculatorPlan()` (default)
+---   While SpellCoda shows the Calculator tab's plan (the tab is open, or calculator mode is enabled globally),
+---   the feed is calculated as if the plan were applied, like SpellCoda's own tooltips and overlays.
+---   `feed.calculator_plan` is true when the last update used the plan.
+---   When the plan has changes, `info_before` / `stats_before` hold the values of the character as it is,
+---   which calculates every spell of the feed twice while that plan is shown. Like SpellCoda's own before and after
+---   comparisons, both sides then use the weapon skill normalization the plan applies (a planned weapon while
+---   leveling, by the item comparison setting), so the difference shows the weapon and not the skill.
+---
+--- * `feed:IgnoreCalculatorPlan()`
+---   The feed always uses the character as it is, `info_before` / `stats_before` are `info` / `stats`.
+---
+--- **Overlay mute**
+--- * `feed:IgnoreOverlayMute()` (default)
+---   Automatic updates continue while SpellCoda's overlay is disabled or muted (in combat or raids, by its
+---   settings). SpellCoda keeps reading the character for the feed at the overlay's update frequency then.
+---
+--- * `feed:FollowOverlayMute()`
+---   No automatic updates while the overlay is disabled or muted, `Update` and `UpdateRelaxed` still work.
 ---------------------------------------------------------------------------------------------------
 function SpellCoda:CreateSpellsFeed(info_schema, stats_schema, on_overlay_updated_feed_fn, on_config_changed_fn)
     return sc.spells_feed.create(
@@ -285,6 +316,9 @@ for _, base_spell_id in ipairs({
    -- when my_feed updates it always uses best rank learned
    my_feed:AddSpellHighestRankLearned(base_spell_id)
 end
+
+-- by default the feed shows the Calculator tab's plan while SpellCoda does, this keeps it on the live character
+my_feed:IgnoreCalculatorPlan()
 
 my_feed:SetEvalFlags(bit.bor(
       -- set some random flags, by default it uses overlay flags

@@ -400,6 +400,8 @@ local effects_additive = {
         "wpn_delay_ranged",
         "wpn_school_ranged",
         "ammo_dps",
+        -- a plan's weapon is evaluated at the level's full skill, as if trained (evaluation flag fix_weapon_skill_to_level)
+        "wpn_skill_to_lvl",
     },
 };
 
@@ -1970,10 +1972,6 @@ local function calculator_has_changes()
     return diffed_has_changes;
 end
 
-local function calculator_changes_weapon()
-    return plan_weapon_change;
-end
-
 local last_ui_diff_update_id = 0;
 -- the loadout fields the diffed effects read change only with an effects rebuild
 local diffed_rebuild_id = -1;
@@ -2034,6 +2032,10 @@ local function update_loadout_and_effects_diffed_from_ui()
     if talents_cfg.use_custom then
         sc.talents.apply_talents(loadout, diffed, loadout.talents.code, true, true);
         sc.talents.apply_talents(loadout, diffed, talents_cfg.custom_code, true, false);
+    end
+
+    if plan_weapon_change and loadout.lvl ~= sc.max_lvl and config.settings.tooltip_item_leveling_skill_normalize then
+        diffed.raw.wpn_skill_to_lvl = 1;
     end
 
     diffed_has_changes = effects_differ(effects, diffed);
@@ -2109,7 +2111,6 @@ loadouts.update_loadout_and_effects                   = update_loadout_and_effec
 loadouts.loadout_read_id                              = function() return loadout_read_id; end;
 loadouts.update_loadout_and_effects_diffed_from_ui    = update_loadout_and_effects_diffed_from_ui;
 loadouts.calculator_has_changes                       = calculator_has_changes;
-loadouts.calculator_changes_weapon                    = calculator_changes_weapon;
 loadouts.loadout_flags                                = loadout_flags;
 loadouts.apply_effect                                 = apply_effect;
 loadouts.apply_flat_scaled                            = apply_flat_scaled;

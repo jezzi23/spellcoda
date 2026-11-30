@@ -1137,6 +1137,8 @@ local function create_book_catalogue(sb, container, open_sc_tab)
             update_spell_catalogue(cat, nil, nil, nil, true);
         end);
         container.search = search;
+
+        EventRegistry:TriggerEvent("SpellCoda.SpellbookPageCreated", pages[1]);
     end
 
     -- the order is not saved, each session starts by level on the player's level page

@@ -279,6 +279,8 @@ local function load_sw_ui()
     __sc_frame:Hide();
 
     fonts_setup();
+
+    EventRegistry:TriggerEvent("SpellCoda.WindowCreated", __sc_frame);
 end
 
 local function add_spell_book_button()
