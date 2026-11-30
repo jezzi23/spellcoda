@@ -1161,7 +1161,7 @@ local function read_sheet_stats(loadout)
         loadout.stats[i] = s;
     end
 
-    if client_matches(bit.bnot(bit.bor(client_flags.vanilla, client_flags.forever))) then
+    if client_matches(bit.bnot(client_flags.vanilla)) then
         for _, v in ipairs(ratings) do
             loadout[v[2]] = GetCombatRating(v[1]);
         end
