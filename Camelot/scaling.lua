@@ -13,17 +13,14 @@ local hp_per_stam = 10;
 local armor_per_agi = 2;
 local block_value_per_str = 0.05;
 
--- src: in game GetManaRegen probes, the client has no spirit regen table: Vanilla's values
-local mana_regen = ({
-    PRIEST = {6.25, 0.125}, MAGE = {6.25, 0.125},
-    DRUID = {7.5, 0.1}, SHAMAN = {7.5, 0.1}, PALADIN = {7.5, 0.1}, HUNTER = {7.5, 0.1}, WARLOCK = {7.5, 0.1},
-})[class];
+-- src: in game GetManaRegen probes and character sheets, the same for every mana class; the client has no
+-- spirit regen table
 local mana_regen_base = 0;
-if mana_regen then
-    mana_regen_base = mana_regen[1];
+if class ~= "WARRIOR" and class ~= "ROGUE" then
+    mana_regen_base = 6.25;
     sc.mana_regen_per_spirit_by_lvl = {};
     for lvl = 1, sc.max_lvl do
-        sc.mana_regen_per_spirit_by_lvl[lvl] = mana_regen[2];
+        sc.mana_regen_per_spirit_by_lvl[lvl] = 0.125;
     end
 end
 
