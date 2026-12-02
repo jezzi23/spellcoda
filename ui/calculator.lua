@@ -1480,11 +1480,7 @@ local function create_calculator_items_subframe(pframe)
 
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT");
 
-            if config.settings.general_calc_stats_raw_dump then
-                GameTooltip:SetText(L["Changes"]);
-            else
-                GameTooltip:SetText(L["Changes (simplified)"]);
-            end
+            GameTooltip:SetText(L["Changes"]);
 
             effects_finalize_forced(loadout, effects_diff_on_arrow_tooltip);
             local stat_diffs = stats_diff_format(loadout, effects_finalized, effects_diff_on_arrow_tooltip);

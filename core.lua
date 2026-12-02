@@ -231,6 +231,11 @@ local function redraw_item_tooltip(tooltip)
             return;
         end
         tooltip[s.method](tooltip, unpack(s, 1, s.n));
+        -- SetHyperlink with the shown link closes it, as on ItemRefTooltip
+        if not tooltip:IsShown() then
+            tooltip:SetOwner(s.owner, "ANCHOR_PRESERVE");
+            tooltip[s.method](tooltip, unpack(s, 1, s.n));
+        end
     else
         tooltip:RefreshData();
     end
