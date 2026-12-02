@@ -3365,9 +3365,11 @@ local function effective_hp_info(info, loadout, effects, eval_flags)
         info.player_block = 0;
     end
 
-    if skill_diff <= -15 then
+    -- defense above the level's maximum (gear, talents) does not lower crushing blows
+    local crush_skill_diff = math_min(info.player_defense, clvl*5) - attack_skill;
+    if crush_skill_diff <= -15 then
         info.player_crush = math_min(1, math_max(0,
-            -skill_diff*0.02 - 0.15
+            -crush_skill_diff*0.02 - 0.15
         ));
     else
         info.player_crush = 0;
