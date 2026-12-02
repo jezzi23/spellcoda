@@ -1976,6 +1976,8 @@ local last_ui_diff_update_id = 0;
 -- the loadout fields the diffed effects read change only with an effects rebuild
 local diffed_rebuild_id = -1;
 local diffed_build_id = 0;
+-- equipment.cmp_changes mask of the plan's items
+local diffed_item_changes = 0;
 
 local function update_loadout_and_effects_diffed_from_ui()
 
@@ -2018,7 +2020,8 @@ local function update_loadout_and_effects_diffed_from_ui()
     cpy_effects(diffed, effects);
 
     -- Items
-    sc.equipment.apply_items_cmp(loadout, diffed, new_items_buffer, old_items_buffer, true, true, true);
+    diffed_item_changes = sc.equipment.apply_items_cmp(loadout, diffed, new_items_buffer, old_items_buffer, true, true,
+        true);
 
     -- Manual stat changes
     effects_add_manual_diff(loadout, diffed, stats_diff_last);
@@ -2119,6 +2122,7 @@ loadouts.live_effects                                 = function() return final;
 loadouts.apply_procs                                  = apply_procs;
 loadouts.stats_diff_format                            = stats_diff_format;
 loadouts.diffed_stats_diff_format                     = diffed_stats_diff_format;
+loadouts.diffed_item_changes                          = function() return diffed_item_changes; end;
 loadouts.stats_format                                 = stats_format;
 loadouts.stats_sheet                                  = stats_sheet;
 loadouts.init_lnames                                  = function() sc.stat_lines.init(ratings); end;

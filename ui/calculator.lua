@@ -24,7 +24,7 @@ local empty_effects                   = sc.loadouts.empty_effects;
 local buff_category                   = sc.buffs.buff_category;
 local buffs                           = sc.buffs.buffs;
 local target_buffs                    = sc.buffs.target_buffs;
-local stat_diffs_included_effects_str = sc.tooltip.stat_diffs_included_effects_str;
+local item_cmp_included_changes_str   = sc.tooltip.item_cmp_included_changes_str;
 local plan_spells_text                = sc.tooltip.plan_spells_text;
 local write_plan_spells_tooltip       = sc.tooltip.write_plan_spells_tooltip;
 local config                          = sc.config;
@@ -1471,7 +1471,7 @@ local function create_calculator_items_subframe(pframe)
                 old_item_buffer[self.slot] = {};
                 write_item_info_from_link(old_item_buffer[self.slot], loadout.item_links[self.slot]);
             end
-            apply_items_cmp(
+            local included = apply_items_cmp(
                 loadout, effects_diff_on_arrow_tooltip, new_item_buffer, old_item_buffer,
                 true, true, true
             );
@@ -1488,10 +1488,10 @@ local function create_calculator_items_subframe(pframe)
 
             effects_finalize_forced(loadout, effects_diff_on_arrow_tooltip);
             local stat_diffs = stats_diff_format(loadout, effects_finalized, effects_diff_on_arrow_tooltip);
-            if stat_diffs ~= "" then
-                stat_diffs = stat_diffs_included_effects_str(true, true, true)..stat_diffs;
-            end
 
+            if config.settings.tooltip_item_included_changes and included ~= 0 then
+                GameTooltip:AddLine(item_cmp_included_changes_str(included, 0));
+            end
             GameTooltip:AddLine(stat_diffs);
             GameTooltip:Show();
         end);
@@ -2741,6 +2741,26 @@ local function create_sw_ui_calculator_frame(pframe)
     GameTooltip:HookScript("OnHide", hide_box_tooltip_extras);
 
     -- rows: { text, r, g, b } or { left = text, right = text, extras = greyed name }
+    -- the plan's counted enchant, gem and set bonus changes, "" when none or not shown
+    local function plan_included_changes()
+        if not config.settings.tooltip_item_included_changes then
+            return "";
+        end
+        return item_cmp_included_changes_str(sc.loadouts.diffed_item_changes(), 0);
+    end
+    local function included_changes_row(rows)
+        local included = plan_included_changes();
+        if included ~= "" then
+            rows[#rows + 1] = { included };
+        end
+    end
+    local function with_included_changes(text)
+        local included = plan_included_changes();
+        if included ~= "" then
+            return included.."\n"..(text or "");
+        end
+        return text;
+    end
     local function text_rows(rows, text)
         if not text then
             return;
@@ -2824,9 +2844,10 @@ local function create_sw_ui_calculator_frame(pframe)
         owner.tooltip_alt = IsAltKeyDown();
         local shortened = false;
         local rows = {};
+        included_changes_row(rows);
         if config.settings.general_calc_stats_raw_dump then
             GameTooltip:SetText(L["Sheet"]);
-            rows[1] = { L["Before"], 1, 1, 1 };
+            rows[#rows + 1] = { L["Before"], 1, 1, 1 };
             text_rows(rows, stats_txt(pframe.stats_effects));
             rows[#rows + 1] = { " " };
             rows[#rows + 1] = { L["After"], 1, 1, 1 };
@@ -2849,10 +2870,10 @@ local function create_sw_ui_calculator_frame(pframe)
     end
     local function sheet_dump()
         if config.settings.general_calc_stats_raw_dump then
-            dump_text(L["Sheet"], L["Before"]..":\n"..(stats_txt(pframe.stats_effects) or "").."\n"..L["After"]..":\n"..
-                (stats_txt(pframe.stats_effects_diffed) or ""), 300, 400);
+            dump_text(L["Sheet"], with_included_changes(L["Before"]..":\n"..(stats_txt(pframe.stats_effects) or "")..
+                "\n"..L["After"]..":\n"..(stats_txt(pframe.stats_effects_diffed) or "")), 300, 400);
         else
-            dump_text(L["Character sheet"], sheet_text(sheet_rows()), 300, 400);
+            dump_text(L["Character sheet"], with_included_changes(sheet_text(sheet_rows())), 300, 400);
         end
     end
 
@@ -2983,6 +3004,7 @@ local function create_sw_ui_calculator_frame(pframe)
         self.tooltip_alt = IsAltKeyDown();
         local shortened = pframe.diffs_txt_short ~= nil and not self.tooltip_alt;
         local rows = {};
+        included_changes_row(rows);
         text_rows(rows, shortened and pframe.diffs_txt_short or pframe.diffs_txt);
         box_tooltip_body(self, L["Right click: Choose stat lines"], rows, shortened);
     end);
@@ -2994,7 +3016,7 @@ local function create_sw_ui_calculator_frame(pframe)
         end
         dump_text(
             L["Effect changes"],
-            pframe.diffs_txt,
+            with_included_changes(pframe.diffs_txt),
             300,
             400
         );

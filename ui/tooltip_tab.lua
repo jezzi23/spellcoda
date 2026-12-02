@@ -688,7 +688,7 @@ local function create_tooltip_items_frame(pframe)
         {
             id = "tooltip_item_key_hints",
             txt = L["Modifier key hints"],
-            tooltip = L["SHIFT: Stats | ALT: Switch mode"],
+            tooltip = L["SHIFT: Stat changes | ALT: Switch mode"],
         },
         {
             id = "tooltip_item_smart",
@@ -715,6 +715,11 @@ local function create_tooltip_items_frame(pframe)
         {
             id = "tooltip_item_apply_set_bonuses",
             txt = L["Apply set bonus changes"],
+        },
+        {
+            id = "tooltip_item_included_changes",
+            txt = L["Show included changes"],
+            tooltip = L["Clarifies if enchants, gems and set bonuses are included in comparisons"],
         },
     }, 2);
 

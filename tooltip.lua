@@ -2463,24 +2463,55 @@ local function write_tooltip_spell_info(tooltip, spell, spell_id, loadout, effec
     tooltip:Show();
 end
 
-local function stat_diffs_included_effects_str(gems, enchants, set_bonuses)
-    if gems or enchants or set_bonuses then
-        local separator = " ";
-        local diffs = "|cFF8a867d"..L["Includes"];
-        if gems then
-            diffs = diffs..separator..L["gems"];
-            separator = ", ";
-        end
-        if enchants then
-            diffs = diffs..separator..L["enchants"];
-            separator = ", ";
-        end
-        if set_bonuses then
-            diffs = diffs..separator..L["set bonuses"];
-        end
-        return diffs.."|r\n";
+local function item_cmp_changes_list(mask)
+    local cmp_changes = sc.equipment.cmp_changes;
+    local str = "";
+    local separator = "";
+    if bit.band(mask, cmp_changes.enchant) ~= 0 then
+        str = L["enchants"];
+        separator = ", ";
     end
-    return "";
+    if bit.band(mask, cmp_changes.gems) ~= 0 then
+        str = str..separator..L["gems"];
+        separator = ", ";
+    end
+    if bit.band(mask, cmp_changes.set_bonuses) ~= 0 then
+        str = str..separator..L["set bonuses"];
+    end
+    return str;
+end
+
+local function item_cmp_all_applied()
+    return config.settings.tooltip_item_apply_gems and config.settings.tooltip_item_apply_enchant and
+        config.settings.tooltip_item_apply_set_bonuses;
+end
+
+-- the counted and the not counted changes of an item comparison and what CTRL does: CTRL counts all of them, or none
+-- when the settings count all; ctrl is nil where CTRL changes nothing (the calculator plan), else whether it is held
+local function item_cmp_included_changes_str(included, excluded, ctrl)
+    local str = "";
+    local separator = "";
+    if included ~= 0 then
+        str = L["Included"]..": "..item_cmp_changes_list(included);
+        separator = " | ";
+    end
+    if excluded ~= 0 then
+        str = str..separator..L["Excluded"]..": "..item_cmp_changes_list(excluded);
+        separator = " | ";
+    end
+    if ctrl == false then
+        if item_cmp_all_applied() then
+            if included ~= 0 then
+                str = str..separator..L["CTRL: to exclude"];
+            end
+        elseif excluded ~= 0 then
+            str = str..separator..L["CTRL: to include"];
+        end
+    end
+    if str == "" then
+        return "";
+    end
+    return "|cFFFF9933"..str.."|r";
 end
 
 local function signed_diff_str(diff, num_digits)
@@ -2893,7 +2924,7 @@ local function make_spells_cmp_view(tooltip, num_cmps)
     };
     view.space_fstr:Hide();
     for i = 1, num_cmps do
-        view.cmps[i] = { len = 0, diff_list = {}, diff_str = "", uses_mana = false };
+        view.cmps[i] = { len = 0, diff_list = {}, diff_str = "", included = 0, excluded = 0, uses_mana = false };
     end
     return view;
 end
@@ -2947,12 +2978,9 @@ local function spells_cmp_show_stat_diffs(mod)
     return config.settings.tooltip_item_stat_diff or bit.band(mod, sc.tooltip_mod_flags.SHIFT) ~= 0;
 end
 
-local function spells_cmp_stat_diffs(cmp, loadout, effects_before, effects_after, gems, enchants, set_bonuses)
+local function spells_cmp_stat_diffs(cmp, loadout, effects_before, effects_after)
     effects_finalize_forced(loadout, effects_after);
     cmp.diff_str = stats_diff_format(loadout, effects_before, effects_after);
-    if cmp.diff_str ~= "" then
-        cmp.diff_str = stat_diffs_included_effects_str(gems, enchants, set_bonuses)..cmp.diff_str;
-    end
 end
 
 -- rows i + 1, ... for spell k, returns the last row
@@ -3112,12 +3140,13 @@ local function write_spells_cmp(tooltip, view, num_cmps, mod, loadout, fight_typ
     view.headers.first_fstr:SetPoint("RIGHT", rhs_txt, "RIGHT", -offset_to_first, 0);
 
     local uses_mana = false;
+    -- one line for all compared slots: whether a category is counted depends on the settings only
+    local included, excluded = 0, 0;
     for c = 1, num_cmps do
         local cmp = view.cmps[c];
         if c > 1 then
             tooltip:AddDoubleLine(cmp.lhs, " ", 1, 1, 1);
         end
-
         for i = 1, cmp.len do
             local diff = cmp.diff_list[i];
             local spell_texture_str = "|T" .. diff.tex .. ":16:16:0:0|t "
@@ -3160,17 +3189,29 @@ local function write_spells_cmp(tooltip, view, num_cmps, mod, loadout, fight_typ
             tooltip:AddLine(cmp.diff_str);
         end
         uses_mana = uses_mana or cmp.uses_mana;
+        included = bit.bor(included, cmp.included);
+        excluded = bit.bor(excluded, cmp.excluded);
+    end
+    if (included ~= 0 or excluded ~= 0) and config.settings.tooltip_item_included_changes then
+        local ctrl;
+        if view.ctrl_toggles_changes then
+            ctrl = bit.band(mod, sc.tooltip_mod_flags.CTRL) ~= 0;
+        end
+        local included_str = item_cmp_included_changes_str(included, excluded, ctrl);
+        if included_str ~= "" then
+            tooltip:AddLine(included_str);
+        end
     end
     if config.settings.tooltip_item_key_hints then
         local hint = "";
         if not show_stat_diffs and not view.no_stat_diffs then
-            hint = L["SHIFT: Stats"];
+            hint = L["SHIFT: Stat changes"];
         end
         if uses_mana and bit.band(mod, sc.tooltip_mod_flags.ALT) == 0 then
             hint = hint == "" and mode_switch_tip or hint .. " | " .. mode_switch_tip;
         end
         if hint ~= "" then
-            tooltip:AddLine(hint, 1, 1, 1);
+            tooltip:AddLine(hint, 1, 0.6, 0.2);
         end
     end
     view.frames_hidden = false;
@@ -3181,6 +3222,7 @@ local empty_tex = "Interface\\Buttons\\UI-Quickslot2";
 
 local function make_item_tooltip_data(tooltip)
     local data = make_spells_cmp_view(tooltip, 2);
+    data.ctrl_toggles_changes = true;
     data.tooltip_item_link_last = "";
     data.item_tooltip_effects_update_id = 0;
     data.new_item = {};
@@ -3325,6 +3367,13 @@ local function write_item_tooltip(tooltip, mod, mod_change, item_link)
     end
 
     local show_stat_diffs = spells_cmp_show_stat_diffs(mod);
+    local apply_gems = config.settings.tooltip_item_apply_gems;
+    local apply_enchant = config.settings.tooltip_item_apply_enchant;
+    local apply_set_bonuses = config.settings.tooltip_item_apply_set_bonuses;
+    if bit.band(mod, sc.tooltip_mod_flags.CTRL) ~= 0 then
+        local all = not item_cmp_all_applied();
+        apply_gems, apply_enchant, apply_set_bonuses = all, all, all;
+    end
 
     --local effects_diffed = sc.loadouts.diffed;
     local effects_diffed = tooltip_effects_diffed;
@@ -3396,11 +3445,9 @@ local function write_item_tooltip(tooltip, mod, mod_change, item_link)
             new_items_buffer[slot] = tt.new_item;
 
             cpy_effects(effects_diffed, effects);
-            apply_items_cmp(
+            slot_cmp.included, slot_cmp.excluded = apply_items_cmp(
                 loadout, effects_diffed, new_items_buffer, old_items_buffer,
-                config.settings.tooltip_item_apply_gems,
-                config.settings.tooltip_item_apply_enchant,
-                config.settings.tooltip_item_apply_set_bonuses
+                apply_gems, apply_enchant, apply_set_bonuses
             );
             -- Do a special thing here were we get weapon skill before and after for this slot 
             -- for displaying purposes, not in the context of any spell
@@ -3415,11 +3462,7 @@ local function write_item_tooltip(tooltip, mod, mod_change, item_link)
             end
 
             if show_stat_diffs then
-                spells_cmp_stat_diffs(slot_cmp, loadout, effects_finalized, effects_diffed,
-                    config.settings.tooltip_item_apply_gems,
-                    config.settings.tooltip_item_apply_enchant,
-                    config.settings.tooltip_item_apply_set_bonuses
-                );
+                spells_cmp_stat_diffs(slot_cmp, loadout, effects_finalized, effects_diffed);
             end
 
             local i = 0;
@@ -3571,6 +3614,7 @@ local function write_plan_spells_tooltip(tooltip, mod)
 
     local items_plan = __sc_frame.calculator_frame.items.working;
     cmp.lhs = "|cFF4682B4"..L["Before"].." -> "..L["After"].."|r";
+    cmp.included = sc.loadouts.diffed_item_changes();
     cmp.attack_tex = nil;
     cmp.ranged_tex = nil;
     for _, slot in ipairs(plan_attack_slots) do
@@ -3596,10 +3640,14 @@ local function plan_spells_text(mod)
     local cmp = plan_cmp_current(fight_type).cmps[1];
 
     local lines = {};
+    local included = sc.loadouts.diffed_item_changes();
+    if config.settings.tooltip_item_included_changes and included ~= 0 then
+        lines[1] = item_cmp_included_changes_str(included, 0);
+    end
     if fight_type == fight_types.repeated_casts then
-        lines[1] = string.format("%s: %s | %s", L["Repeated casts"], L["Effect"], L["Per sec"]);
+        lines[#lines + 1] = string.format("%s: %s | %s", L["Repeated casts"], L["Effect"], L["Per sec"]);
     else
-        lines[1] = string.format("%s: %s | %s", L["Cast until OOM"], L["Effect"], L["Duration (s)"]);
+        lines[#lines + 1] = string.format("%s: %s | %s", L["Cast until OOM"], L["Effect"], L["Duration (s)"]);
     end
     for i = 1, cmp.len do
         local diff = cmp.diff_list[i];
@@ -3672,7 +3720,7 @@ tooltip_export.on_show_tooltip                  = on_show_tooltip;
 tooltip_export.on_show_tooltip_legacy           = on_show_tooltip_legacy;
 tooltip_export.on_hide_tooltip                  = on_hide_tooltip;
 tooltip_export.refresh_live_lines               = refresh_live_lines;
-tooltip_export.stat_diffs_included_effects_str  = stat_diffs_included_effects_str;
+tooltip_export.item_cmp_included_changes_str   = item_cmp_included_changes_str;
 
 
 sc.tooltip                               = tooltip_export;

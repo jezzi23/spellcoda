@@ -5,7 +5,6 @@ local client_matches                            = sc.utils.client_matches;
 local effect_color                              = sc.utils.effect_color;
 local evaluation_flags                          = sc.calc.evaluation_flags;
 local update_loadout_and_effects_diffed_from_ui = sc.loadouts.update_loadout_and_effects_diffed_from_ui;
-local stat_diffs_included_effects_str           = sc.tooltip.stat_diffs_included_effects_str;
 local plan_spells_counts                        = sc.tooltip.plan_spells_counts;
 
 -------------------------------------------------------------------------
@@ -151,14 +150,6 @@ local function update_calc_list(was_rearranged, loadout, effects, effects_diffed
     frame.stats_effects_diffed = effects_diffed;
 
     frame.diffs_fontstr:SetText(L["Stats"].." |cFF00FF00+"..diffs_in.."|r |cFFFF0000-"..diffs_out.."|r");
-
-    if frame.diffs_txt ~= "" then
-        local included = stat_diffs_included_effects_str(true, true, true);
-        frame.diffs_txt = included..frame.diffs_txt;
-        if diffs_short then
-            frame.diffs_txt_short = included..diffs_short;
-        end
-    end
 
     local better, worse, spells_result = plan_spells_counts(loadout, effects, effects_diffed, eval_flags);
     frame.spells_fontstr:SetText(L["Spells"].." |cFF00FF00+"..better.."|r |cFFFF0000-"..worse.."|r");

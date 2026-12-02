@@ -67,6 +67,7 @@ local default_settings     = {
     tooltip_item_apply_set_bonuses                              = false,
     tooltip_item_apply_gems                                     = true,
     tooltip_item_apply_enchant                                  = false,
+    tooltip_item_included_changes                               = true,
 
     tooltip_item_key_hints                                      = true,
     tooltip_item_ignore_unequippable                            = false,

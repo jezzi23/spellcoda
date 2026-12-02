@@ -436,10 +436,45 @@ end
 
 local gems_buffer = {};
 
+-- while apply_items_cmp runs: net count per enchant, gem and set bonus id, a category changed when one of its counts
+-- is not 0; categories the comparison does not apply are counted without applying them (cmp_count_only)
+local cmp_tally;
+local cmp_tally_buffer = { enchant = {}, gems = {}, set_bonuses = {} };
+local cmp_count_only = false;
+-- bits of apply_items_cmp's returns
+local cmp_changes = { enchant = 1, gems = 2, set_bonuses = 4 };
+
+local function tally(category, key, undo)
+    if cmp_tally then
+        local counts = cmp_tally[category];
+        counts[key] = (counts[key] or 0) + ((undo and -1) or 1);
+    end
+end
+
+local function tally_changed_and_clear(counts)
+    local changed = false;
+    for k, v in pairs(counts) do
+        if v ~= 0 then
+            changed = true;
+        end
+        counts[k] = nil;
+    end
+    return changed;
+end
+
+local function tally_enchant(enchant_id, slot, undo)
+    if enchant_id and (sc.enchants[enchant_id] or
+        (slot and (sc.enchant_procs[enchant_id] or (wpn_strs[slot] and sc.damage_enchants[enchant_id])))) then
+        tally("enchant", enchant_id, undo);
+    end
+end
+
 local function apply_enchant(effects, enchant_id, forced, undo, slot)
     if not enchant_id then
         return;
     end
+
+    tally_enchant(enchant_id, slot, undo);
 
     effects.enchants[enchant_id] = effects.enchants[enchant_id] or 0;
     if undo then
@@ -497,6 +532,9 @@ local function apply_gems(effects, forced, undo, item_id, gem1, gem2, gem3, gem4
             socket_bonus_matched = false;
         end
         if ench then
+            tally("gems", gem[1], undo);
+        end
+        if ench and not cmp_count_only then
             for _, effect_id in pairs(ench) do
                 apply_effect(effects, effect_id, sc.enchant_effects[effect_id], forced, 1.0, undo, false);
             end
@@ -506,6 +544,9 @@ local function apply_gems(effects, forced, undo, item_id, gem1, gem2, gem3, gem4
     if socket_bonus_matched then
         local ench = sc.enchants[item_sockets[1]];
         if ench then
+            tally("gems", item_sockets[1], undo);
+        end
+        if ench and not cmp_count_only then
             for _, effect_id in pairs(ench) do
                 apply_effect(effects, effect_id, sc.enchant_effects[effect_id], forced, 1.0, undo, false);
             end
@@ -675,7 +716,11 @@ local function apply_set_bonuses(effects, force, undo, shapeshift)
             if procs then
                 for _, v in pairs(procs) do
                     if num >= v[1] then
-                        apply_proc(effects, v[2], "any", undo);
+                        -- negative, apart from the set effect ids
+                        tally("set_bonuses", -v[2], undo);
+                        if not cmp_count_only then
+                            apply_proc(effects, v[2], "any", undo);
+                        end
                     end
                 end
             end
@@ -688,25 +733,47 @@ local function apply_set_bonuses(effects, force, undo, shapeshift)
                         break;
                     end
 
-                    apply_effect(
-                        effects,
-                        effect_id,
-                        sc.set_effects[effect_id],
-                        force,
-                        1.0,
-                        undo,
-                        nil,
-                        shapeshift
-                    );
+                    if sc.set_effects[effect_id] then
+                        tally("set_bonuses", effect_id, undo);
+                    end
+
+                    if not cmp_count_only then
+                        apply_effect(
+                            effects,
+                            effect_id,
+                            sc.set_effects[effect_id],
+                            force,
+                            1.0,
+                            undo,
+                            nil,
+                            shapeshift
+                        );
+                    end
                 end
             end
         end
     end
 end
 
+-- swaps the set pieces of the old items for the new ones, revert swaps back
+local function swap_set_pieces(effects, new_items, old_items, revert)
+    for slot, new_info in pairs(new_items) do
+        local old_info = old_items[slot];
+        if old_info and old_info.id then
+            add_item_set_piece(effects, old_info.id, not revert);
+        end
+        if new_info.id then
+            add_item_set_piece(effects, new_info.id, revert);
+        end
+    end
+end
+
+-- returns two masks of cmp_changes: the known enchant, gem and set bonus effects that changed (gained or lost) and are
+-- applied, and those that changed but are not applied
 local function apply_items_cmp(loadout, effects, new_items, old_items,
                                should_apply_gems, should_apply_enchant, should_apply_set_bonuses)
 
+    cmp_tally = cmp_tally_buffer;
 
     local shapeshift = sc.class == sc.classes.druid and effects.raw.class_misc ~= 0;
 
@@ -730,23 +797,61 @@ local function apply_items_cmp(loadout, effects, new_items, old_items,
 
         -- force undo active
         apply_set_bonuses(effects, true, true, shapeshift);
-
-        for slot, new_info in pairs(new_items) do
-            local old_info = old_items[slot];
-            if old_info and old_info.id then
-                add_item_set_piece(effects, old_info.id, true);
-            end
-        end
-
-        for _, new_info in pairs(new_items) do
-            if new_info.id then
-                add_item_set_piece(effects, new_info.id, false);
-            end
-        end
-
+        swap_set_pieces(effects, new_items, old_items, false);
         -- force apply with changes
         apply_set_bonuses(effects, true, false, shapeshift);
     end
+
+    cmp_count_only = true;
+    if not should_apply_gems or not should_apply_enchant then
+        for slot, new_info in pairs(new_items) do
+            local old_info = old_items[slot];
+            if not should_apply_enchant then
+                if old_info and old_info.id then
+                    tally_enchant(old_info.enchant_id, slot, true);
+                end
+                if new_info.id then
+                    tally_enchant(new_info.enchant_id, slot, false);
+                end
+            end
+            if not should_apply_gems then
+                if old_info and old_info.id then
+                    apply_gems(effects, true, true, old_info.id,
+                               old_info.gem1, old_info.gem2, old_info.gem3, old_info.gem4);
+                end
+                if new_info.id then
+                    apply_gems(effects, true, false, new_info.id,
+                               new_info.gem1, new_info.gem2, new_info.gem3, new_info.gem4);
+                end
+            end
+        end
+    end
+    if not should_apply_set_bonuses then
+        apply_set_bonuses(effects, true, true, shapeshift);
+        swap_set_pieces(effects, new_items, old_items, false);
+        apply_set_bonuses(effects, true, false, shapeshift);
+        swap_set_pieces(effects, new_items, old_items, true);
+    end
+    cmp_count_only = false;
+    cmp_tally = nil;
+
+    local applied = 0;
+    if should_apply_enchant then
+        applied = applied + cmp_changes.enchant;
+    end
+    if should_apply_gems then
+        applied = applied + cmp_changes.gems;
+    end
+    if should_apply_set_bonuses then
+        applied = applied + cmp_changes.set_bonuses;
+    end
+    local changed = 0;
+    for category, flag in pairs(cmp_changes) do
+        if tally_changed_and_clear(cmp_tally_buffer[category]) then
+            changed = changed + flag;
+        end
+    end
+    return bit.band(changed, applied), bit.band(changed, bit.bnot(applied));
 end
 
 local equipped_wpn_info = {};
@@ -908,6 +1013,7 @@ equipment.apply_enchant                 = apply_enchant;
 equipment.has_enchant                   = has_enchant;
 equipment.apply_equipment               = apply_equipment;
 equipment.apply_items_cmp               = apply_items_cmp;
+equipment.cmp_changes                   = cmp_changes;
 equipment.wpn_skill_for_slot            = wpn_skill_for_slot;
 equipment.weapon_stats                  = weapon_stats;
 equipment.ammo_dps                      = ammo_dps;
