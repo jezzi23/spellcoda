@@ -327,6 +327,66 @@ local function create_sw_ui_loadout_frame(pframe)
 
     pframe.y_offset = pframe.y_offset - 25;
 
+    local auto_block_value_txt, custom_block_value_frames;
+    f = CreateFrame("CheckButton", "__sc_frame_setting_loadout_target_automatic_block_value", pframe, "ChatConfigCheckButtonTemplate");
+    f._type = "CheckButton";
+    f:SetPoint("TOPLEFT", pframe, x_pad, pframe.y_offset);
+    getglobal(f:GetName()..'Text'):SetText(L["Estimate block value:"]);
+    getglobal(f:GetName()).tooltip =
+        L["Estimates block value from target level."];
+    f:SetScript("OnClick", function(self)
+        sc.loadouts.force_update = true;
+        local checked = self:GetChecked();
+        config.settings.loadout_target_automatic_block_value = checked;
+        auto_block_value_txt:SetShown(checked);
+        for _, v in pairs(custom_block_value_frames) do
+            v:SetShown(not checked);
+        end
+    end);
+    f:SetHitRectInsets(0, 0, 0, 0);
+
+    auto_block_value_txt = pframe:CreateFontString(nil, "OVERLAY");
+    auto_block_value_txt:SetFontObject(GameFontNormal);
+    auto_block_value_txt:SetPoint("LEFT", getglobal(f:GetName()..'Text'), "RIGHT", 10, 0);
+    auto_block_value_txt:SetText(L["Target level / 2"]);
+    auto_block_value_txt:SetTextColor(1.0,  1.0,  1.0);
+    auto_block_value_txt:Hide();
+
+    f_txt = pframe:CreateFontString(nil, "OVERLAY");
+    f_txt:SetFontObject(GameFontNormal);
+    f_txt:SetPoint("LEFT", getglobal(f:GetName()..'Text'), "RIGHT", 50, 0);
+    f_txt:SetText(L["Custom block value"]);
+    f_txt:SetTextColor(1.0,  1.0,  1.0);
+
+    f = CreateFrame("EditBox", "__sc_frame_setting_loadout_target_block_value", pframe, "InputBoxTemplate");
+    f._type = "EditBox";
+    f:SetPoint("LEFT", f_txt, "RIGHT", 10, 0);
+    f:SetText("");
+    f:SetSize(40, 15);
+    f:SetAutoFocus(false);
+    f.number_editbox = true;
+    local editbox_block_value_update = function(self)
+        sc.loadouts.force_update = true;
+        local block_value = tonumber(self:GetText());
+        local valid = block_value and block_value >= 0;
+        if valid then
+            config.settings.loadout_target_block_value = block_value;
+        end
+        return valid;
+    end
+    editbox_config(f, editbox_block_value_update, function(self)
+        sc.loadouts.force_update = true;
+        if not editbox_block_value_update(self) then
+            self:SetText("0");
+            config.settings.loadout_target_block_value = 0;
+        end
+        self:ClearFocus();
+        self:HighlightText(0,0);
+    end);
+    custom_block_value_frames = {f_txt, f};
+
+    pframe.y_offset = pframe.y_offset - 25;
+
     f = CreateFrame("CheckButton", "__sc_frame_setting_loadout_behind_target", pframe, "ChatConfigCheckButtonTemplate");
     f._type = "CheckButton";
     f:SetPoint("TOPLEFT", pframe, x_pad, pframe.y_offset);
@@ -706,6 +766,7 @@ local function create_sw_ui_loadout_frame(pframe)
     -- settings that change results from the defaults, the armor estimate shares count only while estimating
     local result_keys = {
         "loadout_use_custom_lvl", "loadout_always_max_resource", "loadout_target_automatic_armor",
+        "loadout_target_automatic_block_value",
         "loadout_behind_target", "loadout_default_target_lvl_diff", "loadout_default_target_hp_perc",
         "loadout_default_target_creature_type", "loadout_target_res",
         "loadout_unbounded_aoe_targets",

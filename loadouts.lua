@@ -58,6 +58,7 @@ local loadout_flags = {
 -- not need a slower general purpose recursive implementation
 local loadout_numbers = {
     "target_armor",
+    "target_block_value",
     "player_hp_max",
     "player_hp",
     "enemy_hp_perc",
@@ -1441,6 +1442,12 @@ local function dynamic_loadout(loadout, prev)
             end
             loadout.target_armor = sc.npc_armor_by_lvl[loadout.target_lvl] * armor_pct * 0.01;
         end
+    end
+
+    if config.settings.loadout_target_automatic_block_value then
+        loadout.target_block_value = math.floor(loadout.target_lvl*0.5);
+    else
+        loadout.target_block_value = config.settings.loadout_target_block_value;
     end
 
     sc.buffs.detect_buffs(loadout, prev);

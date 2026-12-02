@@ -632,7 +632,7 @@ local function stats_avoidances(attack_skill, comp, spell, loadout, effects)
         parry = 0.0;
     else
         block = math_min(0.05, 0.05 + (loadout.target_defense - attack_skill)*0.001);
-        block_amount = math_floor(loadout.target_lvl*0.5);
+        block_amount = loadout.target_block_value;
 
         parry = 0.05;
         local lvl_diff = loadout.target_lvl - loadout.lvl;
