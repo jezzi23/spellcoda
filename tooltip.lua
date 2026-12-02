@@ -2116,6 +2116,14 @@ local function append_tooltip_resource_regen(tooltip, info, spell)
             effect_color("normal")
         );
     end
+    if info.cost > 0 then
+        add_line(
+            tooltip,
+            L["Cost"]..":",
+            string.format("%.0f", info.cost),
+            effect_color("cost")
+        );
+    end
     add_line(
         tooltip,
         L["Expected"]..":",

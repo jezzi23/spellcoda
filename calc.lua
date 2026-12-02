@@ -3187,7 +3187,8 @@ local function resource_regen_info(info, spell, spell_id, loadout, effects, eval
         info.restored = info.restored * loadout.resources_max[powers.mana];
     end
 
-    info.total_restored = info.restored + info.tick_restored * info.tick_chance * info.ticks;
+    info.cost = spell.power_type == powers.mana and stats_cost(bid, spell, loadout, effects) or 0;
+    info.total_restored = info.restored + info.tick_restored * info.tick_chance * info.ticks - info.cost;
 end
 
 local function only_threat_info(info, stats, spell, loadout, effects, eval_flags)
