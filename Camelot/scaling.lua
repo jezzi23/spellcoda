@@ -9,7 +9,7 @@ local scaling = {};
 
 local dps_per_ap = 1/14;
 local mana_per_int = 15;
-local hp_per_stam = 10;
+local hp_per_stam = sc.hp_per_stam;
 local armor_per_agi = 2;
 local block_value_per_str = 0.05;
 
