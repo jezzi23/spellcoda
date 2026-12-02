@@ -41,6 +41,7 @@ local talent_idx                                = sc.talent_idx;
 
 local fight_types                               = sc.calc.fight_types;
 local stat_weights                              = sc.calc.stat_weights;
+local ehp_stat_weights                          = sc.calc.ehp_stat_weights;
 local cast_until_oom                            = sc.calc.cast_until_oom;
 local spell_diff                                = sc.calc.spell_diff;
 local ehp_diff                                  = sc.calc.ehp_diff;
@@ -492,10 +493,14 @@ local function format_ramped_ticks(spell, total, base, ticks, tick_time)
 end
 
 local function stat_weights_tooltip(tooltip, weights_list, key, weight_normalize_to, effect_type_str)
-    if config.settings["tooltip_display_stat_weights_" .. key] and
-        weight_normalize_to[key .. "_delta"] and
+    if weight_normalize_to[key .. "_delta"] and
         weight_normalize_to[key .. "_delta"] > 0 then
-        local num_weights = #weights_list;
+        local num_weights = 0;
+        for _, v in ipairs(weights_list) do
+            if not v.skip then
+                num_weights = num_weights + 1;
+            end
+        end
         local max_weights_per_line = 4;
 
         add_line(
@@ -513,17 +518,20 @@ local function stat_weights_tooltip(tooltip, weights_list, key, weight_normalize
 
         local stat_weights_str = "|";
         sort_stat_weights(weights_list, key .. "_weight");
-        for i = 1, num_weights do
-            if math.abs(weights_list[i][key .. "_weight"]) > eps then
-                stat_weights_str = stat_weights_str ..
-                    string.format(" %.3f %s |", weights_list[i][key .. "_weight"], weights_list[i].display);
-            else
-                stat_weights_str = stat_weights_str .. string.format(" %d %s |", 0, weights_list[i].display);
-            end
-            if (i == max_weights_per_line and i ~= num_weights) or i == num_weights then
-                stat_weights_str = stat_weights_str;
-                add_line(tooltip, "", stat_weights_str, effect_color("stat_weights"));
-                stat_weights_str = "|";
+        local i = 0;
+        for _, v in ipairs(weights_list) do
+            if not v.skip then
+                i = i + 1;
+                if math.abs(v[key .. "_weight"]) > eps then
+                    stat_weights_str = stat_weights_str ..
+                        string.format(" %.3f %s |", v[key .. "_weight"], v.display);
+                else
+                    stat_weights_str = stat_weights_str .. string.format(" %d %s |", 0, v.display);
+                end
+                if (i == max_weights_per_line and i ~= num_weights) or i == num_weights then
+                    add_line(tooltip, "", stat_weights_str, effect_color("stat_weights"));
+                    stat_weights_str = "|";
+                end
             end
         end
     end
@@ -2059,10 +2067,15 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
         stat_normalize_to and
         -- stat weights with spells like heroic strike when evaluating beyond normal attack is unhelpful and confusing so don't show that
         (bit.band(spell.flags, spell_flags.on_next_attack) == 0 or bit.band(eval_flags, evaluation_flags.expectation_of_self) ~= 0) then
-        stat_weights_tooltip(tooltip, stats_eval, "effect", stat_normalize_to, effect);
-        stat_weights_tooltip(tooltip, stats_eval, "effect_per_sec", stat_normalize_to, effect_per_sec);
+        if config.settings.tooltip_display_stat_weights_effect then
+            stat_weights_tooltip(tooltip, stats_eval, "effect", stat_normalize_to, effect);
+        end
+        if config.settings.tooltip_display_stat_weights_effect_per_sec then
+            stat_weights_tooltip(tooltip, stats_eval, "effect_per_sec", stat_normalize_to, effect_per_sec);
+        end
 
-        if spell.power_type == sc.powers.mana and
+        if config.settings.tooltip_display_stat_weights_effect_until_oom and
+            spell.power_type == sc.powers.mana and
             info.cost_per_sec > 0 and
             (not config.settings.tooltip_hide_cd_coom or bit.band(spell.flags, spell_flags.cd) == 0) then
             stat_weights_tooltip(tooltip, stats_eval, "effect_until_oom", stat_normalize_to, effect .. " "..L["until OOM"]..":");
@@ -2241,7 +2254,7 @@ local function format_percentage(perc)
     return string.format("%.3f", 100*perc):gsub("%.?0+$", "").."%";
 end
 
-local function append_tooltip_ehp(tooltip, info, loadout)
+local function append_tooltip_ehp(tooltip, info, loadout, effects)
 
     add_line(
         tooltip,
@@ -2297,7 +2310,7 @@ local function append_tooltip_ehp(tooltip, info, loadout)
     add_line(
         tooltip,
         string.format("%s (1x):", L["Block"]),
-        string.format("%s (%s)", format_percentage(info.player_block), L["block value is ignored"]),
+        format_percentage(info.player_block)..(info.player_block > 0 and " *" or ""),
         effect_color("normal")
     );
     local extra;
@@ -2329,6 +2342,10 @@ local function append_tooltip_ehp(tooltip, info, loadout)
         format_percentage(info.player_hit),
         effect_color("normal")
     );
+    if info.player_block > 0 then
+        tooltip:AddLine("* "..L["Block value ignored. Attacker's damage and speed are not assumed"],
+            0.5, 0.5, 0.5, true);
+    end
 
 
     tooltip:AddLine(" ");
@@ -2360,6 +2377,13 @@ local function append_tooltip_ehp(tooltip, info, loadout)
         snapshot.ehp = info.ehp;
         snapshot.player_hp = info.player_hp;
         snapshot.player_dr_total = info.player_dr_total;
+    end
+
+    if info.ehp < math.huge then
+        local weights, normalize_to = ehp_stat_weights(info, loadout, effects);
+        if normalize_to then
+            stat_weights_tooltip(tooltip, weights, "ehp", normalize_to, L["Effective health"]);
+        end
     end
 end
 
@@ -2453,7 +2477,7 @@ local function write_tooltip_spell_info(tooltip, spell, spell_id, loadout, effec
 
             append_tooltip_header(tooltip);
             local info = calc_effective_hp(loadout, effects_finalized);
-            append_tooltip_ehp(tooltip, info, loadout);
+            append_tooltip_ehp(tooltip, info, loadout, effects);
         end
 
         if config.settings.tooltip_display_spell_rank then

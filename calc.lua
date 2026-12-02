@@ -1439,6 +1439,7 @@ for i, v in ipairs(stats_needing_both_components) do
 end
 
 local spell_stats_info;
+local source_alias_view;
 
 on_hit.eval_flags = bit_bor(evaluation_flags.assume_single_effect, evaluation_flags.fix_weapon_skill_to_level);
 
@@ -3521,12 +3522,131 @@ local effects_diffed = {};
 empty_effects(effects_diffed);
 local effects_diffed_saved = {};
 
--- action button tooltips are set again on every cooldown update, the calculator plan can change without a loadout read
-local stat_weights_last = {};
+-- what a weighing evaluates and which info fields its deltas read; huge_zero: a huge result counts as no gain,
+-- optional: no delta while the field is missing or huge without the change
+local weighing = {
+    spell = {
+        metrics = {
+            { field = "expected", delta = "effect_delta", weight = "effect_weight" },
+            { field = "effect_per_sec", delta = "effect_per_sec_delta", weight = "effect_per_sec_weight", huge_zero = true },
+            { field = "effect_until_oom", delta = "effect_until_oom_delta", weight = "effect_until_oom_weight", optional = true },
+        },
+        normalize_by = { "effect_per_sec_delta", "effect_delta" },
+        evaluate = function(info, loadout, effects, spell, eval_flags, spell_id)
+            spell_stats_info(info, spell_stats_diffed, spell, loadout, effects, eval_flags, spell_id);
+            cast_until_oom(info, spell, spell_stats_diffed, loadout, effects, true, 0);
+        end,
+        last = {},
+    },
+    ehp = {
+        list = {
+            { display = "Stam", key = "stam", normalize_to = true },
+            { display = "Armor", key = "armor" },
+            { display = "Agi", key = "agi" },
+            { display = "Def", key = "defense_skill_rating" },
+            { display = "Dodge", key = "dodge_rating" },
+            { display = "Parry", key = "parry_rating",
+              available = function(loadout) return loadout.parry ~= 0; end },
+            { display = "Block", key = "block_rating",
+              available = function(_, effects) return effects.raw.can_block > 0; end },
+        },
+        metrics = {
+            { field = "ehp", delta = "ehp_delta", weight = "ehp_weight", huge_zero = true },
+        },
+        normalize_by = { "ehp_delta" },
+        evaluate = function(info, loadout, effects)
+            effective_hp_info(info, loadout, effects, 0);
+        end,
+        last = {},
+    },
+};
+if client_matches(bit_bnot(bit_bor(client_flags.vanilla, client_flags.forever))) then
+    local list = weighing.ehp.list;
+    list[#list + 1] = { display = "Resil", key = "resilience_rating" };
+end
 
+-- each weight's gain from one more of its stat, normalized to the list's normalize_to entry or, without a gain
+-- there, to the smallest gain in the first of normalize_by that has one; entries not available get skip
+local function weigh_stats(how, weights, normal_info, loadout, effects, spell, eval_flags, spell_id)
+
+    local metrics = how.metrics;
+    local normalize_table;
+
+    cpy_effects(effects_diffed, effects);
+    effects_save_diff_written(effects_diffed, effects_diffed_saved);
+
+    for _, v in ipairs(weights) do
+        if v.normalize_to then
+            normalize_table = v;
+        end
+        v.skip = v.available and not v.available(loadout, effects) or nil;
+        if v.skip then
+            for _, m in ipairs(metrics) do
+                v[m.delta] = 0;
+            end
+        else
+            diff[v.key] = 1;
+
+            effects_add_manual_diff(loadout, effects_diffed, diff);
+            effects_finalize_forced(loadout, effects_diffed)
+
+            how.evaluate(info_diff, loadout, effects_diffed, spell, eval_flags, spell_id);
+
+            diff[v.key] = 0;
+            effects_restore_diff_written(effects_diffed, effects_diffed_saved);
+
+            for _, m in ipairs(metrics) do
+                local before = normal_info[m.field];
+                local after = info_diff[m.field];
+                if m.optional and (not before or before == math.huge) then
+                    v[m.delta] = nil;
+                elseif m.huge_zero and after == math.huge then
+                    -- because (math.huge - math.huge) != 0
+                    v[m.delta] = 0;
+                else
+                    v[m.delta] = after - before;
+                end
+            end
+        end
+    end
+
+    local eps = 0.000000001;
+    local first = how.normalize_by[1];
+    if normalize_table[first] < eps then
+        local lowest = math.huge;
+        for _, key in ipairs(how.normalize_by) do
+            if lowest == math.huge and (key == first or normalize_table[key] < eps) then
+                for _, v in ipairs(weights) do
+                    if not v.skip and v[key] > eps and v[key] < lowest then
+                        lowest = v[key];
+                        normalize_table = v;
+                    end
+                end
+            end
+        end
+        if lowest == math.huge or normalize_table[first] == 0 then
+            normalize_table = nil;
+        end
+    end
+
+    for _, m in ipairs(metrics) do
+        local by = normalize_table and normalize_table[m.delta];
+        for _, v in ipairs(weights) do
+            if by and by ~= 0 and v[m.delta] then
+                v[m.weight] = v[m.delta]/by;
+            else
+                v[m.weight] = 0;
+            end
+        end
+    end
+
+    return normalize_table;
+end
+
+-- action button tooltips are set again on every cooldown update, the calculator plan can change without a loadout read
 local function stat_weights(normal_info, spell, loadout, effects, eval_flags, spell_id)
 
-    local last = stat_weights_last;
+    local last = weighing.spell.last;
     local settings = config.settings;
     local read_id = loadout_read_id();
     if last.weights and
@@ -3548,12 +3668,13 @@ local function stat_weights(normal_info, spell, loadout, effects, eval_flags, sp
     last.weights = nil;
 
     local weights;
-    -- a buff alias is weighed as the attack it changes, a damage share as its damage spell
-    local weighed = spell;
-    if bit_band(spell.flags, spell_flags.alias) ~= 0 and spells[spell.alias] then
-        weighed = spells[spell.alias];
-    elseif spell.damage_share_of then
-        weighed = spells[spell.damage_share_of];
+    -- a source alias as the view it is evaluated through, a buff alias as the attack it changes, a damage share as
+    -- its damage spell
+    local weighed = source_alias_view(spell, loadout);
+    if bit_band(weighed.flags, spell_flags.alias) ~= 0 and spells[weighed.alias] then
+        weighed = spells[weighed.alias];
+    elseif weighed.damage_share_of then
+        weighed = spells[weighed.damage_share_of];
     end
     local anycomp = weighed.direct or weighed.periodic;
     if bit_band(weighed.flags, heal_or_absorb_flags) ~= 0 then
@@ -3566,80 +3687,8 @@ local function stat_weights(normal_info, spell, loadout, effects, eval_flags, sp
     else
         weights = melee_stat_weights;
     end
-    local normalize_table;
 
-    cpy_effects(effects_diffed, effects);
-    effects_save_diff_written(effects_diffed, effects_diffed_saved);
-
-    for l, v in ipairs(weights) do
-        if v.normalize_to then
-            normalize_table = v;
-        end
-        diff[v.key] = 1;
-
-        effects_add_manual_diff(loadout, effects_diffed, diff);
-        effects_finalize_forced(loadout, effects_diffed)
-
-        spell_stats_info(info_diff, spell_stats_diffed, spell, loadout, effects_diffed, eval_flags, spell_id);
-        cast_until_oom(info_diff, spell, spell_stats_diffed, loadout, effects_diffed, true, 0);
-
-        diff[v.key] = 0;
-        effects_restore_diff_written(effects_diffed, effects_diffed_saved);
-
-        if info_diff.effect_per_sec == math.huge then
-            -- because (math.huge - math.huge) != 0
-            v.effect_per_sec_delta = 0;
-        else
-            v.effect_per_sec_delta = info_diff.effect_per_sec - normal_info.effect_per_sec;
-        end
-        v.effect_delta = info_diff.expected - normal_info.expected;
-        if not normal_info.effect_until_oom or normal_info.effect_until_oom == math.huge then
-            v.effect_until_oom_delta = nil;
-        else
-            v.effect_until_oom_delta = info_diff.effect_until_oom - normal_info.effect_until_oom;
-        end
-    end
-
-    local eps = 0.000000001;
-    if normalize_table.effect_per_sec_delta < eps then
-        local lowest = math.huge;
-        -- need to find any other field to normalize to
-        for _, v in ipairs(weights) do
-            if v.effect_per_sec_delta > eps and v.effect_per_sec_delta < lowest then
-                lowest = v.effect_per_sec_delta;
-                normalize_table = v;
-            end
-        end
-        if lowest == math.huge then
-            -- effect per sec still has no gains, execution time is likely 0
-            --   find new normalize field by expectation
-            if normalize_table.effect_delta < eps then
-                for _, v in ipairs(weights) do
-                    if v.effect_delta > eps and v.effect_delta < lowest then
-                        lowest = v.effect_delta;
-                        normalize_table = v;
-                    end
-                end
-            end
-        end
-        if lowest == math.huge or normalize_table.effect_per_sec_delta == 0 then
-            -- nothing to normalize to
-            normalize_table = nil;
-        end
-    end
-
-    if normalize_table then
-        -- Normalize to first weight
-        for _, v in ipairs(weights) do
-            v.effect_per_sec_weight = v.effect_per_sec_delta/normalize_table.effect_per_sec_delta;
-            if normalize_table.effect_delta ~= 0 then
-                v.effect_weight = v.effect_delta/normalize_table.effect_delta;
-            end
-            if v.effect_until_oom_delta then
-                v.effect_until_oom_weight = v.effect_until_oom_delta/normalize_table.effect_until_oom_delta;
-            end
-        end
-    end
+    local normalize_table = weigh_stats(weighing.spell, weights, normal_info, loadout, effects, spell, eval_flags, spell_id);
 
     last.read_id = read_id;
     last.spell = spell;
@@ -3656,6 +3705,35 @@ local function stat_weights(normal_info, spell, loadout, effects, eval_flags, sp
     last.normalize_table = normalize_table;
 
     return weights, normalize_table;
+end
+
+-- effective health gained per stat, normal_info from calc_effective_hp with the finalized effects
+local function ehp_stat_weights(normal_info, loadout, effects)
+
+    local how = weighing.ehp;
+    local last = how.last;
+    local read_id = loadout_read_id();
+    if last.weights and
+        last.read_id == read_id and
+        last.loadout == loadout and
+        last.effects == effects and
+        last.calculator_mode == loadout.calculator_mode and
+        not __sc_frame:IsShown() then
+
+        return last.weights, last.normalize_table;
+    end
+    last.weights = nil;
+
+    local normalize_table = weigh_stats(how, how.list, normal_info, loadout, effects);
+
+    last.read_id = read_id;
+    last.loadout = loadout;
+    last.effects = effects;
+    last.calculator_mode = loadout.calculator_mode;
+    last.weights = how.list;
+    last.normalize_table = normalize_table;
+
+    return how.list, normalize_table;
 end
 
 -- gain of a buff spell such as Slice and Dice, evaluated as the difference it makes to the aliased spell
@@ -3792,7 +3870,7 @@ end
     end
 end)();
 
-local function source_alias_view(spell, loadout)
+source_alias_view = function(spell, loadout)
     local views = source_alias_views[spell];
     if not views then
         return spell;
@@ -4110,6 +4188,7 @@ calc.stats_for_spell                    = stats_for_spell;
 calc.spell_info                         = spell_info;
 calc.cast_until_oom                     = cast_until_oom;
 calc.stat_weights                       = stat_weights;
+calc.ehp_stat_weights                   = ehp_stat_weights;
 calc.spell_diff                         = spell_diff;
 calc.ehp_diff                           = ehp_diff;
 calc.resource_regen_info                = resource_regen_info;

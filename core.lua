@@ -42,7 +42,7 @@ sc.core                         = core;
 core.addon_name                 = "SpellCoda";
 
 local version_major             = 0;
-local version_minor             = 24;
+local version_minor             = 25;
 local version_build             = sc.addon_build_id;
 
 core.version_major              = version_major;

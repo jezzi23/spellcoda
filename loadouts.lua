@@ -829,6 +829,7 @@ local function manual_effects_zero_diff()
         extra_mana = 0,
         armor = 0,
         resilience_rating = 0,
+        block_rating = 0,
     };
 end
 
@@ -861,6 +862,10 @@ local manual_diff_ratings = {
     parry_rating = {
         pct = true,
         {"parry_rating_flat", combat_ratings.CR_PARRY},
+    },
+    block_rating = {
+        pct = true,
+        {"block_rating_flat", combat_ratings.CR_BLOCK},
     },
     expertise_rating = {
         {"expertise_rating_flat", combat_ratings.CR_EXPERTISE},
