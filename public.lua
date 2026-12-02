@@ -7,9 +7,17 @@ local _, sc = ...;
 ---@class SpellCoda
 SpellCoda = {}
 
+--- Release version as one number, build + minor * 100000 + major * 100000000 (0.23.3058 is 2303058).
+--- Prefer `GetVersionNumbers`.
 ---@return number
 function SpellCoda:GetVersion()
     return sc.core.version_id
+end
+
+--- Release version major.minor.build, compare them in that order. The build counts up with every release.
+---@return number major, number minor, number build
+function SpellCoda:GetVersionNumbers()
+    return sc.core.version_major, sc.core.version_minor, sc.core.version_build
 end
 
 ---------------------------------------------------------------------------------------------------
