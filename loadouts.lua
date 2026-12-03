@@ -1330,8 +1330,11 @@ local function dynamic_loadout(loadout, prev)
     loadout.pet_family = 0;
     if sc.pet_families then
         local family = select(2, UnitCreatureFamily("pet"));
-        if is_secret(family) then
+        local dead = UnitIsDead("pet");
+        if is_secret(family) or is_secret(dead) then
             family = prev.pet_family;
+        elseif dead then
+            family = nil;
         elseif sc.pet_family_alias and sc.pet_family_alias[family] then
             family = sc.pet_family_alias[family];
         end
@@ -1458,6 +1461,7 @@ end
 -- level the effects are built for, the caster level of per level aura points
 local effects_lvl = 0;
 local effects_real_lvl = 0;
+local effects_pet_family = 0;
 
 -- a custom level gains the base attributes of that level, and the sheet's attributes convert at its rates
 local function apply_level_stats(loadout, effects)
@@ -1515,6 +1519,8 @@ local function apply_effect(effects, spid, auras, forced, stacks, undo, player_o
         elseif bit.band(aura[flags_idx], sc.aura_flags.requires_ownership) ~= 0 and not player_owned then
             -- skip
         elseif bit.band(aura[flags_idx], sc.aura_flags.requires_feral_shapeshift) ~= 0 and not shapeshift then
+            -- skip
+        elseif bit.band(aura[flags_idx], sc.aura_flags.requires_pet) ~= 0 and effects_pet_family == 0 then
             -- skip
         else
             local add;
@@ -1772,6 +1778,7 @@ local function remember_effects_inputs(loadout)
         effects_inputs.stats[i] = loadout.stats[i];
     end
     effects_inputs.lvl = loadout.lvl;
+    effects_inputs.pet_family = loadout.pet_family;
     effects_inputs.shapeshift = loadout.shapeshift;
     effects_inputs.base_armor = loadout.base_armor;
     effects_inputs.armor = loadout.armor;
@@ -1791,6 +1798,7 @@ end
 local function effects_inputs_equal(loadout)
     if not effects_inputs.valid or
         effects_inputs.lvl ~= loadout.lvl or
+        effects_inputs.pet_family ~= loadout.pet_family or
         effects_inputs.shapeshift ~= loadout.shapeshift or
         effects_inputs.base_armor ~= loadout.base_armor or
         effects_inputs.armor ~= loadout.armor or
@@ -1882,6 +1890,10 @@ local function update_loadout_and_effects(relaxed_update_dt)
         effects_real_lvl = real_lvl;
         sc.core.talents_update_needed = true;
         sc.core.equipment_update_needed = true;
+    end
+    if loadout_front.pet_family ~= effects_pet_family then
+        effects_pet_family = loadout_front.pet_family;
+        sc.core.talents_update_needed = true;
     end
 
     if sc.core.talents_update_needed then

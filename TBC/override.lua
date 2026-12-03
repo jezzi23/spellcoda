@@ -393,6 +393,15 @@ elseif sc.class == sc.classes.warrior then
     });
 elseif sc.class == sc.classes.hunter then
 
+    for _, talent_id in pairs(talent_ranks[talent_idx.focused_fire]) do
+        local flags = bit.bor(sc.aura_flags.mul, sc.aura_flags.requires_pet);
+        local value = 0.01*sc.dummies[talent_id][1][1];
+        sc.talent_effects[talent_id] = {
+            {"by_school", "dmg_mod", value, {1, 2, 3, 4, 5, 6, 7}, flags, -1},
+            {"raw", "phys_mod", value, nil, flags, -1},
+        };
+    end
+
     for _, v in pairs(rank_seqs[spids.arcane_shot]) do
         spells[v].direct.flags = 
             bit.bor(spells[v].direct.flags, comp_flags.magic_scaling_as_ap);

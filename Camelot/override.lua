@@ -369,6 +369,11 @@ elseif sc.class == sc.classes.warrior then
         { spids.hamstring, {61, 101, 141} },
     });
 elseif sc.class == sc.classes.hunter then
-
+    local flags = bit.bor(sc.aura_flags.mul, sc.aura_flags.requires_pet);
+    local curve = sc.dummies[lookups.focused_fire][1][4];
+    sc.talent_effects[lookups.focused_fire] = {
+        {"by_school", "dmg_mod", 0.0, {1, 2, 3, 4, 5, 6, 7}, flags, -1, 0.01, curve},
+        {"raw", "phys_mod", 0.0, nil, flags, -1, 0.01, curve},
+    };
 end
 

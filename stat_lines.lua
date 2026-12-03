@@ -983,6 +983,30 @@ local function place_under(list)
     end
 end
 
+-- a line of several categories is listed under each one shown, the copies are not counted as changes
+local repeated_in = {};
+local function repeat_rows(shown, cells, category, list, first)
+    for k in pairs(repeated_in) do
+        repeated_in[k] = nil;
+    end
+    repeated_in[category] = true;
+    for _, cell in ipairs(cells) do
+        local c = cell:match("^[^.]+");
+        if shown[cell] and not repeated_in[c] then
+            repeated_in[c] = true;
+            local to = rows_by_category[c];
+            for i = first, #list do
+                local copy = {};
+                for k, v in pairs(list[i]) do
+                    copy[k] = v;
+                end
+                copy.repeated = true;
+                to[#to + 1] = copy;
+            end
+        end
+    end
+end
+
 -- rows per category of both sides, false when nothing is shown
 local function collect(loadout, effects_before, effects_after, sheet)
     local shown = shown_cells();
@@ -1013,8 +1037,13 @@ local function collect(loadout, effects_before, effects_after, sheet)
     end
     for _, e in ipairs(lines) do
         if e.kind == "rating" or any_on(shown, e.cells) then
-            list = rows_by_category[e.index_cells and e.category or shown_category(shown, e.cells)];
+            local category = e.index_cells and e.category or shown_category(shown, e.cells);
+            list = rows_by_category[category];
+            local first = #list + 1;
             kinds[e.kind](e, before_side, after_side, sheet, push);
+            if not e.index_cells and e.kind ~= "rating" then
+                repeat_rows(shown, e.cells, category, list, first);
+            end
         end
     end
     for _, c in ipairs(categories) do
@@ -1058,7 +1087,11 @@ local function format_changes(loadout, effects_before, effects_after)
             if row.yield and math.abs(row.yield) >= 0.5 then
                 name = string.format("%s (%s%.0f)", name, row.yield > 0 and "+" or "-", math.abs(row.yield));
             end
+            local num_in, num_out = cat_info.num_in, cat_info.num_out;
             add_field_line(cat_info, val, name, true, row.perc, row.mul, nil, row.extras);
+            if row.repeated then
+                cat_info.num_in, cat_info.num_out = num_in, num_out;
+            end
             if add_field_line(cat_short, val, row.short_name or name, true, row.perc, row.mul, nil, row.extras) and
                 row.short_name then
                 shortened = true;

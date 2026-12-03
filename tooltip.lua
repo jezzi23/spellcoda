@@ -607,7 +607,22 @@ local tooltip_spell_update_id = 0;
 -- retail based clients give macro tooltips their own type, GetSpell is empty there and the first line holds the spell
 local macro_tooltip_type = not GameTooltip:HasScript("OnTooltipSetSpell") and Enum.TooltipDataType.Macro;
 
+-- the pet bar's Attack reports the player's Attack (6603)
+local function pet_action_owner(owner)
+    if not owner then
+        return false;
+    end
+    if owner.PetActionButtonMixin_OnEnter or owner.GetPetActionID then
+        return true;
+    end
+    local name = owner.GetName and owner:GetName();
+    return name ~= nil and name:find("^PetActionButton%d") ~= nil;
+end
+
 local function tooltip_spell_id(tooltip)
+    if pet_action_owner(tooltip:GetOwner()) then
+        return nil;
+    end
     local _, id = tooltip:GetSpell();
     if not id and macro_tooltip_type and tooltip:IsTooltipType(macro_tooltip_type) then
         local line = tooltip:GetPrimaryTooltipData().lines[1];
@@ -3609,7 +3624,7 @@ local function plan_cmp_current(fight_type)
 end
 
 -- new data for the plan's comparison, with the setting's fight type: returns how many rows get better and worse (by
--- the effect until OOM and for EHP, else by the effect per second; changes that show as 0.0 count as neither) and
+-- the effect until OOM and for EHP, else by the effect per second; changes that show as 0.0 and 0.00% count as neither) and
 -- the rows' numbers exactly as the tooltip shows them, as one string, to tell whether anything shown changed
 local function plan_spells_counts(loadout, effects_before, effects_after, eval_flags)
     plan_cmp_generation = plan_cmp_generation + 1;
@@ -3618,13 +3633,13 @@ local function plan_spells_counts(loadout, effects_before, effects_after, eval_f
     local better, worse = 0, 0;
     for i = 1, cmp.len do
         local diff = cmp.diff_list[i];
-        local v = diff.effect_timed;
+        local v, perc = diff.effect_timed, diff.effect_timed_changed_perc;
         if diff.tank_like or fight_type == fight_types.cast_until_oom then
-            v = diff.effect;
+            v, perc = diff.effect, diff.effect_changed_perc;
         end
-        if not v or v >= 0.05 then
+        if not v or v >= 0.05 or (v > 0 and perc and perc >= 0.005) then
             better = better + 1;
-        elseif v <= -0.05 then
+        elseif v <= -0.05 or (v < 0 and perc and perc <= -0.005) then
             worse = worse + 1;
         end
         plan_result_parts[i] = diff.id.." "..colored_diff_str(diff.effect, diff.effect_changed_perc, 2)..
