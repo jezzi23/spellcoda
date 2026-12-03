@@ -60,6 +60,80 @@ local working_buffs = sc.utils.deep_table_copy(default_buffs_plan);
 local forced_buffs_lname_to_id = {};
 local working_name = "";
 
+-- plans saved before the split hold one value for both under "pen"
+local function saved_stat_text(plan, stats_key)
+    return plan.stats[stats_key] or
+        ((stats_key == "armor_pen" or stats_key == "spell_pen") and plan.stats.pen) or "";
+end
+
+-- keys missing from the saved plan count as their defaults, as when loading it
+local function plan_matches(plan)
+    for slot, info in pairs(working_item_plan) do
+        local saved = plan.items[slot];
+        if not saved or saved.link ~= info.link or saved.enchant_id ~= info.enchant_id then
+            return false;
+        end
+    end
+    for slot in pairs(plan.items) do
+        if not working_item_plan[slot] then
+            return false;
+        end
+    end
+    for stats_key, v in pairs(__sc_frame.calculator_frame.stats.stat_fields) do
+        if v.editbox:GetText() ~= saved_stat_text(plan, stats_key) then
+            return false;
+        end
+    end
+    for k, v in pairs(default_talents_plan) do
+        if working_talents[k] ~= (plan.talents[k] or v) then
+            return false;
+        end
+    end
+    for k, v in pairs(default_buffs_plan) do
+        local saved = plan.buffs[k];
+        if saved == nil then
+            saved = v;
+        end
+        local working = working_buffs[k];
+        if type(v) == "table" then
+            for id, stacks in pairs(working) do
+                if saved[id] ~= stacks then
+                    return false;
+                end
+            end
+            for id in pairs(saved) do
+                if working[id] == nil then
+                    return false;
+                end
+            end
+        elseif working ~= saved then
+            return false;
+        end
+    end
+    return true;
+end
+
+local function plan_dd_text()
+    if working_name == "" then
+        return L["Saved plans"];
+    elseif __sc_frame.calculator_frame.plan_unsaved then
+        return "|cFFFF9933"..working_name.." *|r";
+    end
+    return working_name;
+end
+
+local function refresh_plan_state()
+    local pframe = __sc_frame.calculator_frame;
+    if not pframe.plan_dd then
+        return;
+    end
+    local saved = __sc_p_char.calculator_saves[working_name];
+    pframe.plan_unsaved = saved ~= nil and not plan_matches(saved);
+    pframe.save_plan_btn:SetEnabled(pframe.plan_unsaved);
+    pframe.delete_plan_btn:SetEnabled(saved ~= nil);
+    libDD:UIDropDownMenu_SetText(pframe.plan_dd, plan_dd_text());
+end
+
 local function item_planner_add_slot(item_link)
 
     local inv_loc = select(4, C_Item.GetItemInfoInstant(item_link));
@@ -422,6 +496,7 @@ local function update_calculator_item_planner()
     pframe.items_tab:set_changed(anything);
     pframe.items.item_add_tip:SetShown(not anything);
     update_plan_model(pframe.items.plan_model, anything);
+    refresh_plan_state();
 end
 
 local function update_talent_picker()
@@ -596,14 +671,7 @@ local function load_calculator_plan(plan)
     end
 
     for stats_key, v in pairs(pframe.stats.stat_fields) do
-        -- plans saved before the split hold one value for both under "pen"
-        local txt = plan.stats[stats_key] or
-            ((stats_key == "armor_pen" or stats_key == "spell_pen") and plan.stats.pen);
-        if txt then
-            v.editbox:SetText(txt);
-        else
-            v.editbox:SetText("");
-        end
+        v.editbox:SetText(saved_stat_text(plan, stats_key));
     end
 
     for k, v in pairs(default_talents_plan) do
@@ -682,7 +750,7 @@ local function save_calculator_plan(plan_name)
 
     __sc_p_char.calculator_saves[plan_name] = plan;
 
-    pframe.plan_dd.init_func(plan_name);
+    pframe.plan_dd.init_func();
 end
 
 
@@ -2145,6 +2213,7 @@ local function create_calculator_stats_subframe(pframe)
             end
 
             pframe.calculator_plan_changed = true;
+            refresh_plan_state();
         end);
 
         v.editbox:SetScript("OnEnterPressed", function(self)
@@ -2288,6 +2357,7 @@ local function create_calculator_talents_subframe(pframe)
             tf.talent_editbox:SetCursorPosition(0);
         end
         update_talent_picker();
+        refresh_plan_state();
         self:ClearFocus();
     end);
 
@@ -2500,6 +2570,9 @@ local function create_buffs_list(bf)
             else
                 cfg[view.cfg_key] = {};
             end
+            if bf.cfg_changed then
+                bf.cfg_changed();
+            end
 
             bf.refresh();
         end);
@@ -2567,6 +2640,9 @@ local function create_buffs_list(bf)
                     end
                 end
                 self.__stacks_str:SetText(tostring(config_buffs[self.buff_id] or 0));
+                if bf.cfg_changed then
+                    bf.cfg_changed();
+                end
 
                 bf.refresh();
             end);
@@ -2636,26 +2712,22 @@ local function create_sw_ui_calculator_frame(pframe)
         return btn;
     end
 
-    -- the buttons are placed from the right edge
-    f = plan_button(L["Delete"]);
+    -- Save and Delete act on the selected plan and follow the dropdown, the name box and Save as sit at the right edge
+    f = plan_button(L["Save as"]);
     f:SetPoint("TOPRIGHT", 0, pframe.y_offset - 4);
-    f:SetScript("OnClick", function(self)
-        if working_name ~= "" then
-
-            __sc_p_char.calculator_saves[working_name] = nil;
-            pframe.save_plan_btn:Disable();
-
-            working_name = "";
-            pframe.plan_dd.init_func(L["Saved plans"]);
-
-            self:Disable();
+    f:SetScript("OnClick", function()
+        local plan_name = pframe.new_plan_name_editbox:GetText();
+        if plan_name ~= "" then
+            working_name = plan_name;
+            save_calculator_plan(plan_name);
+            pframe.new_plan_name_editbox:SetText("");
         end
     end);
     f:Disable();
-    pframe.delete_plan_btn = f;
+    pframe.save_plan_as_btn = f;
 
     f = CreateFrame("EditBox", nil, pframe, "InputBoxTemplate");
-    f:SetPoint("RIGHT", pframe.delete_plan_btn, "LEFT", -8, 0);
+    f:SetPoint("RIGHT", pframe.save_plan_as_btn, "LEFT", -8, 0);
     f:SetSize(90, 15);
     f:SetAutoFocus(false);
     f:SetScript("OnTextChanged", function(self)
@@ -2676,47 +2748,48 @@ local function create_sw_ui_calculator_frame(pframe)
     f:SetPoint("LEFT", pframe.new_plan_name_editbox, 5, 0);
     pframe.plan_name_empty = f;
 
-    f = plan_button(L["Save as"]);
-    f:SetPoint("RIGHT", pframe.new_plan_name_editbox, "LEFT", -10, 0);
-    f:SetScript("OnClick", function(self)
-
-        local plan_name = pframe.new_plan_name_editbox:GetText();
-        if plan_name ~= "" then
-
-            working_name = plan_name;
-            save_calculator_plan(plan_name);
-            pframe.plan_dd.init_func(plan_name);
-            pframe.new_plan_name_editbox:SetText("");
-
-            pframe.save_plan_btn:Enable();
-            pframe.delete_plan_btn:Enable();
-        end
-    end);
-    f:Disable();
-    pframe.save_plan_as_btn = f;
-
     f = plan_button(L["Save"]);
-    f:SetPoint("RIGHT", pframe.save_plan_as_btn, "LEFT", -4, 0);
-    f:SetScript("OnClick", function(self)
+    f:SetScript("OnClick", function()
         save_calculator_plan(working_name);
-        pframe.plan_dd.init_func(working_name);
     end);
-    f:Disable();
     pframe.save_plan_btn = f;
 
+    f = plan_button(L["Delete"]);
+    f:SetScript("OnClick", function()
+        if working_name ~= "" then
+            __sc_p_char.calculator_saves[working_name] = nil;
+            working_name = "";
+            pframe.plan_dd.init_func();
+        end
+    end);
+    pframe.delete_plan_btn = f;
+
     -- the dropdown gets the width the buttons leave, its art reaches about 45 beyond the set width
-    local buttons_width = pframe.delete_plan_btn:GetWidth() + 8 + pframe.new_plan_name_editbox:GetWidth() + 10 +
-        pframe.save_plan_as_btn:GetWidth() + 4 + pframe.save_plan_btn:GetWidth();
+    local buttons_width = pframe.save_plan_btn:GetWidth() + 4 + pframe.delete_plan_btn:GetWidth() + 24 +
+        pframe.new_plan_name_editbox:GetWidth() + 8 + pframe.save_plan_as_btn:GetWidth();
     local plan_dd_width = math.max(60, math.min(120,
         pframe:GetWidth() - buttons_width - plan_label:GetStringWidth() - 55));
 
     pframe.plan_dd = libDD:Create_UIDropDownMenu(nil, pframe);
     pframe.plan_dd:SetPoint("LEFT", plan_label, "RIGHT", -5, -3);
-    pframe.plan_dd.init_func = function(plan_name)
+    -- the dropdown frame ends about 12 past its art
+    pframe.save_plan_btn:SetPoint("LEFT", pframe.plan_dd, "RIGHT", -12, 3);
+    pframe.delete_plan_btn:SetPoint("LEFT", pframe.save_plan_btn, "RIGHT", 4, 0);
+
+    -- a line centered between the two groups, the name box art starts 5 left of the box
+    local separator = CreateFrame("Frame", nil, pframe);
+    separator:SetPoint("LEFT", pframe.delete_plan_btn, "RIGHT");
+    separator:SetPoint("RIGHT", pframe.new_plan_name_editbox, "LEFT", -5, 0);
+    separator:SetHeight(22);
+    f = separator:CreateTexture(nil, "ARTWORK");
+    f:SetColorTexture(0.5, 0.5, 0.5, 0.6);
+    f:SetSize(1, 22);
+    f:SetPoint("CENTER");
+    pframe.plan_dd.init_func = function()
         libDD:UIDropDownMenu_Initialize(pframe.plan_dd, function()
 
             libDD:UIDropDownMenu_SetWidth(pframe.plan_dd, plan_dd_width);
-            libDD:UIDropDownMenu_SetText(pframe.plan_dd, plan_name);
+            libDD:UIDropDownMenu_SetText(pframe.plan_dd, plan_dd_text());
 
             for name, plan in pairs(__sc_p_char.calculator_saves) do
 
@@ -2725,12 +2798,9 @@ local function create_sw_ui_calculator_frame(pframe)
                     checked = name == working_name,
                     func = function()
 
-                        pframe.save_plan_btn:Enable();
-                        pframe.delete_plan_btn:Enable();
-
                         load_calculator_plan(plan);
                         working_name = name;
-                        pframe.plan_dd.init_func(name);
+                        pframe.plan_dd.init_func();
                         update_calculator_item_planner();
                         -- Texture may be unavailable when loaded cold
                         -- Try again in 1 second
@@ -2739,8 +2809,9 @@ local function create_sw_ui_calculator_frame(pframe)
                 });
             end
         end);
+        refresh_plan_state();
     end;
-    pframe.plan_dd.init_func(L["Saved plans"]);
+    pframe.plan_dd.init_func();
 
     pframe.y_offset = pframe.y_offset - 32;
     make_divider(pframe);
@@ -3196,6 +3267,7 @@ local function create_sw_ui_calculator_frame(pframe)
         bf.buffs_cfg = function()
             return working_buffs;
         end;
+        bf.cfg_changed = refresh_plan_state;
         bf.list_enabled = function()
             return working_buffs.use_custom;
         end;
