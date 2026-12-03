@@ -32,6 +32,7 @@ local config                          = sc.config;
 local ui = sc.ui;
 local buff_categories_colors    = ui.buff_categories_colors;
 local create_subtabs            = ui.create_subtabs;
+local create_talent_picker      = ui.create_talent_picker;
 local dump_text                 = ui.dump_text;
 local editbox_config            = ui.editbox_config;
 local font                      = ui.font;
@@ -423,6 +424,24 @@ local function update_calculator_item_planner()
     update_plan_model(pframe.items.plan_model, anything);
 end
 
+local function update_talent_picker()
+    local talents_frame = __sc_frame.calculator_frame.talents;
+    if not talents_frame.picker and talents_frame:IsVisible() then
+        local room = talents_frame:GetHeight() + talents_frame.picker_y - 5;
+        talents_frame.picker = create_talent_picker(talents_frame, 5, talents_frame.picker_y, room, function(ranks)
+            working_talents.custom_code = sc.talents.talent_code_from_ranks(ranks);
+            talents_frame.talent_editbox:SetText(wowhead_talent_link(working_talents.custom_code));
+        end);
+    end
+    if not talents_frame.picker then
+        return;
+    end
+    talents_frame.picker:set(sc.talents.talent_code_ranks(working_talents.custom_code),
+                             true,
+                             sc.talents.talent_points_at_lvl(active_loadout().lvl));
+    talents_frame.picker.frame:SetAlpha(working_talents.use_custom and 1.0 or 0.4);
+end
+
 local function update_talents_frame()
 
     local pframe =  __sc_frame.calculator_frame;
@@ -430,10 +449,13 @@ local function update_talents_frame()
 
     talents_frame.custom_talents_chk:SetChecked(working_talents.use_custom);
     pframe.talents_tab:set_changed(working_talents.use_custom);
+    talents_frame.live_editbox:SetText(wowhead_talent_link(active_loadout().talents.code));
+    talents_frame.live_editbox:SetCursorPosition(0);
 
     -- trigger editbox update
     talents_frame.talent_editbox:SetText("");
     talents_frame.talent_editbox:SetText(wowhead_talent_link(working_talents.custom_code));
+    update_talent_picker();
 end
 
 local function update_buffs_frame(buffs_frame)
@@ -2174,12 +2196,53 @@ end
 local function create_calculator_talents_subframe(pframe)
 
     local x_pad = 5;
+    local tf = pframe.talents;
 
+    tf.y_offset = tf.y_offset - 10;
 
-    pframe.talents.y_offset = pframe.talents.y_offset - 10;
+    local label = tf:CreateFontString(nil, "OVERLAY");
+    label:SetFontObject(font);
+    label:SetPoint("TOPLEFT", x_pad + 4, tf.y_offset);
+    label:SetText(L["Live talents"]);
 
-    local f = CreateFrame("CheckButton", "__sc_frame_calculator_talents_custom_talents_chk", pframe.talents, "ChatConfigCheckButtonTemplate");
-    f:SetPoint("TOPLEFT", x_pad, pframe.talents.y_offset);
+    tf.y_offset = tf.y_offset - 16;
+
+    -- an edit box only so it can be copied, looks like plain text
+    local f = CreateFrame("EditBox", nil, tf);
+    f:SetPoint("TOPLEFT", x_pad + 25, tf.y_offset);
+    f:SetSize(437, 15);
+    f:SetAutoFocus(false);
+    f:SetFontObject(GameFontHighlightSmall);
+    f:SetTextColor(0.8, 0.8, 0.8);
+    f:SetScript("OnTextChanged", function(self, user_input)
+        if user_input then
+            self:SetText(wowhead_talent_link(active_loadout().talents.code));
+            self:HighlightText();
+        end
+    end);
+    f:SetScript("OnEditFocusGained", function(self)
+        self:HighlightText();
+    end);
+    f:SetScript("OnEditFocusLost", function(self)
+        self:HighlightText(0, 0);
+        self:SetCursorPosition(0);
+    end);
+    f:SetScript("OnEnterPressed", f.ClearFocus);
+    f:SetScript("OnEscapePressed", f.ClearFocus);
+    f:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT");
+        GameTooltip:SetText(L["Click, then Ctrl+C to copy"], 1, 1, 1);
+        GameTooltip:Show();
+    end);
+    f:SetScript("OnLeave", function()
+        GameTooltip:Hide();
+    end);
+    tf.live_editbox = f;
+
+    tf.y_offset = tf.y_offset - 19;
+
+    f = CreateFrame("CheckButton", "__sc_frame_calculator_talents_custom_talents_chk", tf, "ChatConfigCheckButtonTemplate");
+    f:SetPoint("TOPLEFT", x_pad, tf.y_offset);
 
     getglobal(f:GetName()..'Text'):SetText(L["Use custom talents"]);
     getglobal(f:GetName()).tooltip =
@@ -2189,12 +2252,24 @@ local function create_calculator_talents_subframe(pframe)
         working_talents.use_custom = self:GetChecked();
         update_talents_frame();
     end);
-    pframe.talents.custom_talents_chk = f;
+    tf.custom_talents_chk = f;
 
-    pframe.talents.y_offset = pframe.talents.y_offset - 23;
+    f = CreateFrame("Button", nil, tf, "UIPanelButtonTemplate");
+    f:SetHeight(20);
+    f:SetNormalFontObject(GameFontNormalSmall);
+    f:SetHighlightFontObject(GameFontHighlightSmall);
+    f:SetText(L["Load live talents"]);
+    f:SetWidth(math.ceil(f:GetFontString():GetStringWidth()) + 24);
+    f:SetPoint("TOPRIGHT", tf, "TOPLEFT", x_pad + 25 + 437, tf.y_offset - 2);
+    f:SetScript("OnClick", function()
+        working_talents.custom_code = active_loadout().talents.code;
+        update_talents_frame();
+    end);
 
-    f = CreateFrame("EditBox", nil, pframe.talents, "InputBoxTemplate");
-    f:SetPoint("TOPLEFT", x_pad+25, pframe.talents.y_offset);
+    tf.y_offset = tf.y_offset - 26;
+
+    f = CreateFrame("EditBox", nil, tf, "InputBoxTemplate");
+    f:SetPoint("TOPLEFT", x_pad+25, tf.y_offset);
     f:SetSize(437, 15);
     f:SetAutoFocus(false);
     editbox_config(f, function(self)
@@ -2204,26 +2279,29 @@ local function create_calculator_talents_subframe(pframe)
         sc.core.equipment_update_needed = true;
         local txt = self:GetText();
 
-        if working_talents.use_custom then
-            if txt ~= "" then
-                working_talents.custom_code = wowhead_talent_code_from_url(txt);
-            end
-            pframe.talents.talent_editbox:SetText(
-                wowhead_talent_link(working_talents.custom_code)
-            );
-            pframe.talents.talent_editbox:SetAlpha(1.0);
-        else
-
-            pframe.talents.talent_editbox:SetText(
-                wowhead_talent_link(active_loadout().talents.code)
-            );
-            pframe.talents.talent_editbox:SetAlpha(0.2);
-            pframe.talents.talent_editbox:SetCursorPosition(0);
+        if txt ~= "" then
+            working_talents.custom_code = wowhead_talent_code_from_url(txt);
         end
+        tf.talent_editbox:SetText(wowhead_talent_link(working_talents.custom_code));
+        tf.talent_editbox:SetAlpha(working_talents.use_custom and 1.0 or 0.4);
+        if not working_talents.use_custom then
+            tf.talent_editbox:SetCursorPosition(0);
+        end
+        update_talent_picker();
         self:ClearFocus();
     end);
 
-    pframe.talents.talent_editbox = f;
+    tf.talent_editbox = f;
+
+    tf.y_offset = tf.y_offset - 22;
+    tf.picker_y = tf.y_offset;
+
+    -- the level and live talents may have changed on another tab, on_show only runs on a subtab click
+    tf:HookScript("OnShow", function()
+        tf.live_editbox:SetText(wowhead_talent_link(active_loadout().talents.code));
+        tf.live_editbox:SetCursorPosition(0);
+        update_talent_picker();
+    end);
 end
 
 -- bf (a subframe) holds the instance: buffs_cfg(), list_enabled(), list_height, name_prefix, legend_y_offset,

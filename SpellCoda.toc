@@ -77,6 +77,7 @@ tooltip.lua
 ui/common.lua
 ui/catalogue.lua
 ui/widgets.lua
+ui/talent_picker.lua
 ui/spells_tab.lua
 ui/tooltip_tab.lua
 ui/overlay_tab.lua
