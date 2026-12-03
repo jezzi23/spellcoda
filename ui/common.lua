@@ -204,6 +204,25 @@ local function editbox_config(frame, update_func, close_func)
     frame:SetScript("OnTextSet", update_func);
 end
 
+-- shared by every confirmation, each call sets its own accept label
+local confirm_dialog = {
+    text = "%s",
+    button2 = CANCEL,
+    OnAccept = function(_, on_accept)
+        on_accept();
+    end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    preferredIndex = 3,
+};
+StaticPopupDialogs["SPELLCODA_CONFIRM"] = confirm_dialog;
+
+local function confirm(text, accept_label, on_accept)
+    confirm_dialog.button1 = accept_label;
+    StaticPopup_Show("SPELLCODA_CONFIRM", text, nil, on_accept);
+end
+
 
 -- nil tag recolors everything, registered textures are color swatches
 ui.apply_colors = function(tag)
@@ -222,6 +241,7 @@ ui.apply_colors = function(tag)
 end;
 
 ui.compared_spells_changed   = compared_spells_changed;
+ui.confirm                   = confirm;
 ui.dump_text                 = dump_text;
 ui.editbox_config            = editbox_config;
 ui.fix_minimap_button        = fix_minimap_button;

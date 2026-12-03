@@ -19,6 +19,7 @@ local missing_requirement       = ui.missing_requirement;
 local new_spell_catalogue       = ui.new_spell_catalogue;
 local open_compared_spells_list = ui.open_compared_spells_list;
 local pickup_known_spell        = ui.pickup_known_spell;
+local reset_spell_filters       = ui.reset_spell_filters;
 local role_icons                = ui.role_icons;
 local set_sort_indicator        = ui.set_sort_indicator;
 local sort_indicator_w          = ui.sort_indicator_w;
@@ -1065,11 +1066,14 @@ local function create_book_catalogue(sb, container, open_sc_tab)
             settings:SetHitRectInsets(-dx, -dx, -dy, -dy);
         end
         settings:SetupMenu(function(_, root)
-            for i, f in ipairs(ui.spell_filter_listing) do
+            root:CreateButton(L["Reset filters"], function()
+                reset_spell_filters(cat);
+                update_spell_catalogue(cat, nil, nil, nil, true);
+                return MenuResponse.Refresh;
+            end);
+            for _, f in ipairs(ui.spell_filter_listing) do
                 if f.header then
-                    if i > 1 then
-                        root:CreateDivider();
-                    end
+                    root:CreateDivider();
                     root:CreateTitle(f.header);
                 end
                 local key = cat.filter_prefix..f.id;

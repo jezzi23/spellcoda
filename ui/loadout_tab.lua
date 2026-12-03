@@ -9,6 +9,8 @@ local config         = sc.config;
 local ui = sc.ui;
 local create_buffs_list      = ui.create_buffs_list;
 local create_subtabs         = ui.create_subtabs;
+local defaults_button        = ui.defaults_button;
+local bottom_button_space    = ui.bottom_button_space;
 local editbox_config         = ui.editbox_config;
 local font                   = ui.font;
 local libDD                  = ui.libDD;
@@ -647,6 +649,15 @@ local function create_sw_ui_loadout_frame(pframe)
     editbox_config(f, aoe_targets_editbox_update, aoe_targets_editbox_close);
     pframe.loadout_unbounded_aoe_targets_editbox = f;
 
+    defaults_button(pframe, L["Loadout defaults"], L["Loadout"], function()
+        config.settings.loadout_assumed_pet[sc.class] = nil;
+        local pet_dd = getglobal("__sc_frame_setting_loadout_assumed_pet");
+        if pet_dd then
+            pet_dd.init_func();
+        end
+        tab_frame.update_indicators();
+    end);
+
     local bf = tab_frame.buffs;
     bf.buffs_cfg = function()
         return config.settings.loadout_assumed_buffs;
@@ -657,7 +668,6 @@ local function create_sw_ui_loadout_frame(pframe)
     bf.on_update = function()
         tab_frame.update_indicators();
     end;
-    bf.list_height = 410;
     bf.name_prefix = "__sc_frame_assumed_buffs_";
     bf.on_show = function()
         bf.refresh();
@@ -715,7 +725,6 @@ local function create_sw_ui_loadout_frame(pframe)
         help_icon:SetPoint("LEFT", dd, "RIGHT", 0, 3);
 
         bf.y_offset = bf.y_offset - 30;
-        bf.list_height = bf.list_height - 30;
     end
 
     f = CreateFrame("CheckButton", "__sc_frame_setting_loadout_assume_buffs", bf, "ChatConfigCheckButtonTemplate");
@@ -759,9 +768,17 @@ local function create_sw_ui_loadout_frame(pframe)
 
     bf.y_offset = bf.y_offset - 25;
 
+    -- create_buffs_list puts the two lists 36 below its y offset
+    bf.list_height = bf:GetHeight() + bf.y_offset - 36 - bottom_button_space;
     create_buffs_list(bf);
     bf.fadeable_checkboxes[#bf.fadeable_checkboxes + 1] = only_combat_btn;
     bf.fadeable_checkboxes[#bf.fadeable_checkboxes + 1] = only_raid_btn;
+
+    defaults_button(bf, L["Buff defaults"], L["Buffs"], function()
+        config.settings.loadout_assumed_buffs = sc.utils.deep_table_copy(config.default_settings.loadout_assumed_buffs);
+        update_buffs_frame(bf);
+        tab_frame.update_indicators();
+    end);
 
     -- settings that change results from the defaults, the armor estimate shares count only while estimating
     local result_keys = {

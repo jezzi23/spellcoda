@@ -4,6 +4,7 @@ local L      = sc.L;
 local config = sc.config;
 
 local ui = sc.ui;
+local confirm = ui.confirm;
 local libDD = ui.libDD;
 
 local function update_profile_frame()
@@ -154,28 +155,32 @@ local function create_sw_ui_profile_frame(pframe)
     f:SetPoint("TOPLEFT", pframe, rhs_offset+5, pframe.y_offset+3);
     f:SetSize(195, 15);
     f:SetAutoFocus(false);
-    local editbox_save = function(self)
+    -- update_profile_frame puts the current name back when the new one is refused
+    local rename_profile = function(self)
 
-        local txt = self:GetText();
-        local k = sc.config.spec_keys[sc.core.active_spec];
+        local new_name = self:GetText();
+        local old_name = config.active_profile_name;
 
-        if __sc_p_char[k] ~= txt then
+        if new_name ~= old_name and new_name ~= "" and not __sc_p_acc.profiles[new_name] then
 
-            __sc_p_acc.profiles[txt] = __sc_p_acc.profiles[__sc_p_char[k]];
-            __sc_p_acc.profiles[__sc_p_char[k]] = nil
-            __sc_p_char[k] = txt;
+            __sc_p_acc.profiles[new_name] = __sc_p_acc.profiles[old_name];
+            __sc_p_acc.profiles[old_name] = nil;
+            for _, k in pairs(config.spec_keys) do
+                if __sc_p_char[k] == old_name then
+                    __sc_p_char[k] = new_name;
+                end
+            end
         end
-        update_profile_frame()
+        update_profile_frame();
     end
-    f:SetScript("OnEnterPressed", function(self) 
-        editbox_save(self);
+    f:SetScript("OnEnterPressed", function(self)
         self:ClearFocus();
     end);
-    f:SetScript("OnEscapePressed", function(self) 
-        editbox_save(self);
+    f:SetScript("OnEscapePressed", function(self)
+        self:SetText(config.active_profile_name);
         self:ClearFocus();
     end);
-    f:SetScript("OnTextChanged", editbox_save);
+    f:SetScript("OnEditFocusLost", rename_profile);
     pframe.rename_editbox = f;
 
     pframe.y_offset = pframe.y_offset - 35;
@@ -188,8 +193,9 @@ local function create_sw_ui_profile_frame(pframe)
 
     f = CreateFrame("Button", nil, pframe, "UIPanelButtonTemplate");
     f:SetScript("OnClick", function(self)
-
-        config.reset_profile();
+        confirm(string.format(L["Reset profile %s to defaults?"], config.active_profile_name), RESET, function()
+            config.reset_profile();
+        end);
     end);
     f:SetPoint("TOPLEFT", rhs_offset, pframe.y_offset+4);
     f:SetText(L["Reset to defaults"]);
@@ -206,9 +212,15 @@ local function create_sw_ui_profile_frame(pframe)
 
     f = CreateFrame("Button", nil, pframe, "UIPanelButtonTemplate");
     f:SetScript("OnClick", function(self)
-        config.delete_profile();
-        update_profile_frame();
-        sc.config.activate_settings();
+        local profile_name = config.active_profile_name;
+        confirm(string.format(L["Delete profile %s?"], profile_name), DELETE, function()
+            if config.active_profile_name ~= profile_name then
+                return;
+            end
+            config.delete_profile();
+            update_profile_frame();
+            sc.config.activate_settings();
+        end);
     end);
     f:SetPoint("TOPLEFT", rhs_offset, pframe.y_offset+4);
     f:SetText(L["Delete"]);

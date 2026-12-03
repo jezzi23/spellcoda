@@ -31,11 +31,15 @@ local config                          = sc.config;
 
 local ui = sc.ui;
 local buff_categories_colors    = ui.buff_categories_colors;
+local confirm                   = ui.confirm;
 local create_subtabs            = ui.create_subtabs;
 local create_talent_picker      = ui.create_talent_picker;
 local dump_text                 = ui.dump_text;
 local editbox_config            = ui.editbox_config;
 local font                      = ui.font;
+local bottom_button_space       = ui.bottom_button_space;
+local bottom_right_button       = ui.bottom_right_button;
+local small_button              = ui.small_button;
 local libDD                     = ui.libDD;
 local make_divider              = ui.make_divider;
 local open_compared_spells_list = ui.open_compared_spells_list;
@@ -502,7 +506,7 @@ end
 local function update_talent_picker()
     local talents_frame = __sc_frame.calculator_frame.talents;
     if not talents_frame.picker and talents_frame:IsVisible() then
-        local room = talents_frame:GetHeight() + talents_frame.picker_y - 5;
+        local room = talents_frame:GetHeight() + talents_frame.picker_y - bottom_button_space;
         talents_frame.picker = create_talent_picker(talents_frame, 5, talents_frame.picker_y, room, function(ranks)
             working_talents.custom_code = sc.talents.talent_code_from_ranks(ranks);
             talents_frame.talent_editbox:SetText(wowhead_talent_link(working_talents.custom_code));
@@ -1995,25 +1999,19 @@ local function create_calculator_items_subframe(pframe)
     local side_button_max_width = (pframe.items:GetWidth() - weapons_row_width) / 2 - 10;
     local side_button_y = weapons_row_y + (slot_size - 22) / 2;
     local function side_button(text)
-        local btn = CreateFrame("Button", nil, pframe.items, "UIPanelButtonTemplate");
-        btn:SetHeight(22);
-        btn:SetNormalFontObject(GameFontNormalSmall);
-        btn:SetHighlightFontObject(GameFontHighlightSmall);
-        btn:SetDisabledFontObject(GameFontDisableSmall);
-        btn:SetText(text);
-        btn:SetWidth(math.min(side_button_max_width, math.ceil(btn:GetFontString():GetStringWidth()) + 24));
+        local btn = small_button(pframe.items, text);
+        btn:SetWidth(math.min(side_button_max_width, btn:GetWidth()));
         return btn;
     end
     f = side_button(L["Clear all items"]);
-    f:SetPoint("BOTTOMLEFT", 4, side_button_y);
+    f:SetPoint("BOTTOMRIGHT", -4, side_button_y);
     f:SetScript("OnClick", function()
         clear_table(working_item_plan);
         update_calculator_item_planner();
     end);
-    local clear_btn = f;
 
     f = side_button(L["Use target's equipment"]);
-    f:SetPoint("BOTTOMRIGHT", -4, side_button_y);
+    f:SetPoint("BOTTOMLEFT", 4, side_button_y);
     f:SetScript("OnClick", function(self)
 
         if not CheckInteractDistance("target", 1) or not CanInspect("target") then
@@ -2241,7 +2239,7 @@ local function create_calculator_stats_subframe(pframe)
     end
 
     max_y_offset_stats = max_y_offset_stats - 6;
-    f = CreateFrame("Button", nil, pframe.stats, "UIPanelButtonTemplate");
+    f = small_button(pframe.stats, L["Clear stats"]);
     f:SetScript("OnClick", function()
 
         for _, v in pairs(pframe.stats.stat_fields) do
@@ -2251,9 +2249,6 @@ local function create_calculator_stats_subframe(pframe)
     end);
 
     f:SetPoint("TOPRIGHT", pframe.stats, "TOPLEFT", x_pad + 2 * col_w + col_gap, max_y_offset_stats);
-    f:SetHeight(20);
-    f:SetWidth(120);
-    f:SetText(L["Clear stats"]);
 
     if __spellcoda_test_all_data__ then
         for _, v in pairs(pframe.stats.stat_fields) do
@@ -2267,14 +2262,14 @@ local function create_calculator_talents_subframe(pframe)
     local x_pad = 5;
     local tf = pframe.talents;
 
-    tf.y_offset = tf.y_offset - 10;
+    tf.y_offset = tf.y_offset - 6;
 
     local label = tf:CreateFontString(nil, "OVERLAY");
     label:SetFontObject(font);
     label:SetPoint("TOPLEFT", x_pad + 4, tf.y_offset);
     label:SetText(L["Live talents"]);
 
-    tf.y_offset = tf.y_offset - 16;
+    tf.y_offset = tf.y_offset - 15;
 
     -- an edit box only so it can be copied, looks like plain text
     local f = CreateFrame("EditBox", nil, tf);
@@ -2308,7 +2303,7 @@ local function create_calculator_talents_subframe(pframe)
     end);
     tf.live_editbox = f;
 
-    tf.y_offset = tf.y_offset - 19;
+    tf.y_offset = tf.y_offset - 17;
 
     f = CreateFrame("CheckButton", "__sc_frame_calculator_talents_custom_talents_chk", tf, "ChatConfigCheckButtonTemplate");
     f:SetPoint("TOPLEFT", x_pad, tf.y_offset);
@@ -2335,7 +2330,7 @@ local function create_calculator_talents_subframe(pframe)
         update_talents_frame();
     end);
 
-    tf.y_offset = tf.y_offset - 26;
+    tf.y_offset = tf.y_offset - 24;
 
     f = CreateFrame("EditBox", nil, tf, "InputBoxTemplate");
     f:SetPoint("TOPLEFT", x_pad+25, tf.y_offset);
@@ -2363,8 +2358,14 @@ local function create_calculator_talents_subframe(pframe)
 
     tf.talent_editbox = f;
 
-    tf.y_offset = tf.y_offset - 22;
+    tf.y_offset = tf.y_offset - 19;
     tf.picker_y = tf.y_offset;
+
+    f = bottom_right_button(tf, L["Clear talents"]);
+    f:SetScript("OnClick", function()
+        working_talents.custom_code = default_talents_plan.custom_code;
+        tf.talent_editbox:SetText(wowhead_talent_link(working_talents.custom_code));
+    end);
 
     -- the level and live talents may have changed on another tab, on_show only runs on a subtab click
     tf:HookScript("OnShow", function()
@@ -2756,11 +2757,17 @@ local function create_sw_ui_calculator_frame(pframe)
 
     f = plan_button(L["Delete"]);
     f:SetScript("OnClick", function()
-        if working_name ~= "" then
-            __sc_p_char.calculator_saves[working_name] = nil;
-            working_name = "";
-            pframe.plan_dd.init_func();
+        local plan_name = working_name;
+        if plan_name == "" then
+            return;
         end
+        confirm(string.format(L["Delete plan %s?"], plan_name), DELETE, function()
+            __sc_p_char.calculator_saves[plan_name] = nil;
+            if working_name == plan_name then
+                working_name = "";
+            end
+            pframe.plan_dd.init_func();
+        end);
     end);
     pframe.delete_plan_btn = f;
 
@@ -3289,6 +3296,7 @@ local function create_sw_ui_calculator_frame(pframe)
             pframe.calculator_plan_changed = true;
             working_buffs.use_custom = self:GetChecked();
             update_buffs_frame(bf);
+            refresh_plan_state();
         end);
         bf.custom_buffs_btn = f;
 
@@ -3299,16 +3307,27 @@ local function create_sw_ui_calculator_frame(pframe)
             sc.loadouts.force_update = true;
             pframe.calculator_plan_changed = true;
             working_buffs.preserve_active = self:GetChecked();
+            refresh_plan_state();
         end);
         bf.preserve_buffs_btn = f;
 
         bf.legend_y_offset = bf.y_offset - 8;
         bf.y_offset = bf.y_offset - 25;
 
-        -- create_buffs_list puts the two lists 36 below its y offset, they reach down to the bottom
-        bf.list_height = subframe_height + bf.y_offset - 36 - 5;
+        -- create_buffs_list puts the two lists 36 below its y offset
+        bf.list_height = subframe_height + bf.y_offset - 36 - bottom_button_space;
         create_buffs_list(bf);
         bf.fadeable_checkboxes[#bf.fadeable_checkboxes + 1] = bf.preserve_buffs_btn;
+
+        f = bottom_right_button(bf, L["Buff defaults"]);
+        f:SetScript("OnClick", function()
+            for k, v in pairs(default_buffs_plan) do
+                working_buffs[k] = type(v) == "table" and {} or v;
+            end
+            pframe.calculator_plan_changed = true;
+            update_buffs_frame(bf);
+            refresh_plan_state();
+        end);
     end
 
     update_calculator_item_planner();

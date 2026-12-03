@@ -544,6 +544,13 @@ local function new_spell_catalogue(filter_prefix, is_visible, render)
     return cat;
 end
 
+local function reset_spell_filters(cat)
+    for _, id in ipairs(spell_filter_ids) do
+        local key = cat.filter_prefix..id;
+        config.settings[key] = config.default_settings[key];
+    end
+end
+
 local function spell_view_entry(cat, i)
     local v = cat.pool[i];
     if not v then
@@ -1023,6 +1030,7 @@ ui.eval_spell_view_entry          = eval_spell_view_entry;
 ui.missing_requirement            = missing_requirement;
 ui.new_spell_catalogue            = new_spell_catalogue;
 ui.pickup_known_spell             = pickup_known_spell;
+ui.reset_spell_filters            = reset_spell_filters;
 ui.populate_scrollable_spell_view = populate_scrollable_spell_view;
 ui.spell_browser_sort_keys        = spell_browser_sort_keys;
 ui.spell_catalogue_visible        = spell_catalogue_visible;

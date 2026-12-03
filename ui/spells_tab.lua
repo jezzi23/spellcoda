@@ -11,6 +11,7 @@ local libDD                          = ui.libDD;
 local open_compared_spells_list      = ui.open_compared_spells_list;
 local pickup_known_spell             = ui.pickup_known_spell;
 local populate_scrollable_spell_view = ui.populate_scrollable_spell_view;
+local reset_spell_filters            = ui.reset_spell_filters;
 local register_text_frame_color      = ui.register_text_frame_color;
 local role_icons                     = ui.role_icons;
 local set_sort_indicator             = ui.set_sort_indicator;
@@ -142,6 +143,21 @@ local function create_sw_ui_spells_frame(pframe)
         libDD:UIDropDownMenu_Initialize(pframe.filter, function()
 
             libDD:UIDropDownMenu_SetWidth(pframe.filter, 80);
+
+            -- reopened so the ticks show the reset
+            libDD:UIDropDownMenu_AddButton({
+                    text = L["Reset filters"],
+                    notCheckable = true,
+                    keepShownOnClick = true,
+                    func = function()
+                        reset_spell_filters(spells_catalogue);
+                        update_spells_frame(nil, nil, nil, true);
+                        libDD:CloseDropDownMenus();
+                        libDD:ToggleDropDownMenu(1, nil, pframe.filter);
+                    end,
+                }
+            );
+            libDD:UIDropDownMenu_AddSeparator();
 
             for _, v in ipairs(spell_filter_listing) do
                 if v.header then

@@ -99,7 +99,6 @@ local function update_picker(picker)
                                              over and RED_FONT_COLOR:WrapTextInColorCode(total) or total,
                                              picker.points));
     picker.over_alert:SetShown(over);
-    picker.clear_btn:SetShown(picker.editable);
 
     for tree, tree_frame in ipairs(picker.tree_frames) do
         tree_frame.header:SetText(string.format("%s (%d)", layout.trees[tree].name or "",
@@ -191,18 +190,6 @@ local function create_talent_picker(parent, x, y, max_height, on_change)
         GameTooltip:Hide();
     end);
     picker.over_alert = over_alert;
-
-    local clear_btn = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate");
-    clear_btn:SetHeight(18);
-    clear_btn:SetNormalFontObject(GameFontNormalSmall);
-    clear_btn:SetHighlightFontObject(GameFontHighlightSmall);
-    clear_btn:SetText(CLEAR_ALL);
-    clear_btn:SetWidth(math.ceil(clear_btn:GetFontString():GetStringWidth()) + 24);
-    clear_btn:SetPoint("TOPRIGHT", -5, 0);
-    clear_btn:SetScript("OnClick", function()
-        on_change({});
-    end);
-    picker.clear_btn = clear_btn;
 
     for tree, tree_layout in ipairs(layout.trees) do
         local tree_frame = CreateFrame("Frame", nil, frame);

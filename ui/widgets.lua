@@ -542,10 +542,76 @@ local function make_divider(frame)
     return div;
 end
 
+local function small_button(parent, text)
+    local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate");
+    btn:SetHeight(22);
+    btn:SetNormalFontObject(GameFontNormalSmall);
+    btn:SetHighlightFontObject(GameFontHighlightSmall);
+    btn:SetDisabledFontObject(GameFontDisableSmall);
+    btn:SetText(text);
+    btn:SetWidth(math.max(60, math.ceil(btn:GetFontString():GetStringWidth()) + 24));
+    return btn;
+end
+
+-- 12 in, clear of the window's resize grip; pinned, so make_frame_scrollable leaves it in place
+local bottom_button_space = 36;
+local function bottom_right_button(frame, text)
+    local btn = small_button(frame, text);
+    btn:SetPoint("BOTTOMRIGHT", -12, 7);
+    btn.pinned = true;
+    frame.bottom_button = btn;
+    return btn;
+end
+
+-- tables are left to the caller, some hold one entry per class
+local function frame_setting_keys(frame)
+    local keys = {};
+    for k, v in pairs(config.default_settings) do
+        local f = type(v) ~= "table" and _G["__sc_frame_setting_"..k];
+        while f and f ~= frame do
+            f = f:GetParent();
+        end
+        if f then
+            keys[#keys + 1] = k;
+        end
+    end
+    return keys;
+end
+
+-- reset() for settings without a named widget, keep for the subtab's own on / off switch. The second pass undoes what
+-- one widget's click changed in another (tooltip lines tick "Disable spell tooltip").
+local function defaults_button(frame, text, title, reset, keep)
+    local btn = bottom_right_button(frame, text);
+    btn:SetScript("OnClick", function()
+        ui.confirm(string.format(L["Reset %s to defaults?"], title), RESET, function()
+            local kept = {};
+            for _, k in ipairs(keep or {}) do
+                kept[k] = config.settings[k];
+            end
+            if reset then
+                reset();
+            end
+            local keys = frame_setting_keys(frame);
+            for _ = 1, 2 do
+                for _, k in ipairs(keys) do
+                    if kept[k] == nil then
+                        config.settings[k] = config.default_settings[k];
+                    else
+                        config.settings[k] = kept[k];
+                    end
+                end
+                config.activate_settings();
+            end
+            sc.loadouts.force_update = true;
+        end);
+    end);
+    return btn;
+end
+
 local function make_frame_scrollable(frame)
 
     local height = frame:GetHeight();
-    local restrict_bottom_space = -25;
+    local restrict_bottom_space = frame.bottom_button and -bottom_button_space or -25;
 
     if -frame.y_offset - restrict_bottom_space <= height then
         return;
@@ -555,16 +621,22 @@ local function make_frame_scrollable(frame)
     for _, grp in ipairs({{frame:GetChildren()}, {frame:GetRegions()}}) do
         for _, v in ipairs(grp) do
             local _, rel_to, _, _, y = v:GetPoint(1);
-            if rel_to == frame then
+            if rel_to == frame and not v.pinned then
                 v.original_y_offset = y;
             end
         end
     end
     local f = CreateFrame("Slider", nil, frame, "UIPanelScrollBarTrimTemplate");
     f:SetOrientation('VERTICAL');
-    f:SetPoint("RIGHT", frame, "RIGHT", 10, 9);
+    -- raised to end above a bottom button
+    local raise = -restrict_bottom_space - 25;
+    f:SetPoint("RIGHT", frame, "RIGHT", 10, 9 + raise / 2);
     f:SetWidth(20);
-    f:SetHeight(height-43);
+    f:SetHeight(height - 43 - raise);
+    local function in_view(v, val)
+        return -v.original_y_offset >= val and
+            -v.original_y_offset + v:GetHeight() - restrict_bottom_space <= height + val;
+    end
     f:SetScript("OnValueChanged", function(self, val)
         for _, grp in ipairs({{frame:GetChildren()}, {frame:GetRegions()}}) do
             for _, v in ipairs(grp) do
@@ -572,7 +644,7 @@ local function make_frame_scrollable(frame)
                     local p, rel_to, rel_p, x = v:GetPoint(1);
                     local new_y = v.original_y_offset + val;
                     v:SetPoint(p, rel_to, rel_p, x, new_y);
-                    if -v.original_y_offset >= val and -v.original_y_offset -restrict_bottom_space <= height+val then
+                    if in_view(v, val) then
                         v:Show();
                     else
                         v:Hide();
@@ -581,6 +653,14 @@ local function make_frame_scrollable(frame)
             end
         end
     end);
+    -- only hides, what the frame hid itself stays hidden
+    for _, grp in ipairs({{frame:GetChildren()}, {frame:GetRegions()}}) do
+        for _, v in ipairs(grp) do
+            if v.original_y_offset and not in_view(v, 0) then
+                v:Hide();
+            end
+        end
+    end
     frame.slider = f;
     f:SetMinMaxValues(0, -frame.y_offset-height+100);
     f:SetValue(0);
@@ -631,10 +711,15 @@ ui.create_sw_item_id_viewer  = create_sw_item_id_viewer;
 ui.create_sw_spell_id_viewer = create_sw_spell_id_viewer;
 ui.create_subtabs            = create_subtabs;
 ui.create_tab_button         = create_tab_button;
+ui.bottom_button_space       = bottom_button_space;
+ui.bottom_right_button       = bottom_right_button;
+ui.defaults_button           = defaults_button;
+ui.frame_setting_keys        = frame_setting_keys;
 ui.layout_tabs               = layout_tabs;
 ui.make_divider              = make_divider;
 ui.make_dodge_drag_button    = make_dodge_drag_button;
 ui.make_frame_scrollable     = make_frame_scrollable;
+ui.small_button              = small_button;
 ui.multi_row_checkbutton     = multi_row_checkbutton;
 ui.open_compared_spells_list = open_compared_spells_list;
 ui.select_tab                = select_tab;

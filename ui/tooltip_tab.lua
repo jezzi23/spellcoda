@@ -14,6 +14,7 @@ local compared_spells_changed = ui.compared_spells_changed;
 local ehp_tex                = ui.ehp_tex;
 local font                   = ui.font;
 local create_subtabs         = ui.create_subtabs;
+local defaults_button        = ui.defaults_button;
 local libDD                  = ui.libDD;
 local make_divider           = ui.make_divider;
 local make_frame_scrollable  = ui.make_frame_scrollable;
@@ -375,6 +376,7 @@ local function create_tooltip_spells_frame(pframe)
     make_dodge_drag_button(pframe, ehp_check:GetFrameLevel() + 2):SetPoint("LEFT", ehp_text, "RIGHT", 10, 0);
     pframe.y_offset = pframe.y_offset - 25;
 
+    defaults_button(pframe, L["Spell defaults"], L["Spells"], nil, { "tooltip_disable" });
     make_frame_scrollable(pframe);
 end
 
@@ -881,6 +883,11 @@ local function create_tooltip_items_frame(pframe)
     pframe.compared_list = list_area;
     ui.refresh_compared_spells = refresh_list;
 
+    defaults_button(pframe, L["Item defaults"], L["Items"], function()
+        config.settings.compared_spells[sc.class] =
+            sc.utils.deep_table_copy(config.default_settings.compared_spells[sc.class]);
+        compared_spells_changed();
+    end, { "tooltip_disable_item" });
     make_frame_scrollable(pframe);
 end
 
@@ -977,16 +984,6 @@ local function create_tooltip_stat_lines_frame(pframe)
     local header = pframe:CreateFontString(nil, "OVERLAY");
     header:SetFontObject(GameFontNormal);
     header:SetPoint("TOPLEFT", 5, pframe.y_offset);
-    local defaults_btn = CreateFrame("Button", nil, pframe, "UIPanelButtonTemplate");
-    defaults_btn:SetPoint("TOPRIGHT", pframe, "TOPRIGHT", -20, pframe.y_offset + 4);
-    defaults_btn:SetSize(120, 22);
-    defaults_btn:SetText(L["Class defaults"]);
-    defaults_btn:SetScript("OnClick", function()
-        stat_lines.reset_class_cells();
-        sc.loadouts.force_update = true;
-        __sc_frame.calculator_frame.calculator_plan_changed = true;
-        refresh();
-    end);
     pframe.y_offset = pframe.y_offset - 22;
     make_divider(pframe);
     pframe.y_offset = pframe.y_offset - 2;
@@ -1142,6 +1139,12 @@ local function create_tooltip_stat_lines_frame(pframe)
     end;
     pframe.on_show = refresh;
     ui.refresh_stat_lines = refresh;
+
+    defaults_button(pframe, L["Stat line class defaults"], L["Stat lines"], function()
+        stat_lines.reset_class_cells();
+        __sc_frame.calculator_frame.calculator_plan_changed = true;
+        refresh();
+    end);
 
 end
 

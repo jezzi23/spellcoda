@@ -8,6 +8,7 @@ local config         = sc.config;
 
 local ui = sc.ui;
 local create_subtabs            = ui.create_subtabs;
+local defaults_button           = ui.defaults_button;
 local editbox_config            = ui.editbox_config;
 local font                      = ui.font;
 local libDD                     = ui.libDD;
@@ -797,6 +798,9 @@ local function create_overlay_spells_frame(pframe)
     end
     pframe.y_offset = pframe.y_offset - 26;
 
+    defaults_button(pframe, L["Overlay defaults"], L["Spell overlay"], function()
+        config.settings.overlay_font = sc.utils.deep_table_copy(config.default_settings.overlay_font);
+    end, { "overlay_disable" });
     make_frame_scrollable(pframe);
 end
 
@@ -1234,11 +1238,17 @@ local function create_overlay_cast_info_frame(pframe)
             dd:SetPoint("TOPLEFT", 300, pframe.y_offset+3);
             cfs[#cfs + 1] = dd;
         end
-        pframe.y_offset = pframe.y_offset - 20;
+        pframe.y_offset = pframe.y_offset - 19;
 
     end
 
-    make_frame_scrollable(pframe);
+    defaults_button(pframe, L["Cast info defaults"], L["Cast info frame"], function()
+        local d = config.default_settings;
+        config.settings.overlay_cc_font = sc.utils.deep_table_copy(d.overlay_cc_font);
+        config.settings.overlay_cc_info_region = d.overlay_cc_info_region;
+        config.settings.overlay_cc_info_x = d.overlay_cc_info_x;
+        config.settings.overlay_cc_info_y = d.overlay_cc_info_y;
+    end, { "overlay_disable_cc_info" });
 end
 
 

@@ -8,6 +8,7 @@ local config             = sc.config;
 
 local ui = sc.ui;
 local average_proc_sidebuffer   = ui.average_proc_sidebuffer;
+local defaults_button           = ui.defaults_button;
 local dump_text                 = ui.dump_text;
 local libDD                     = ui.libDD;
 local libstub_icon              = ui.libstub_icon;
@@ -329,18 +330,7 @@ local function create_sw_ui_settings_frame(pframe)
 
     pframe.y_offset = pframe.y_offset - 25;
 
-    f = CreateFrame("Button", nil, pframe, "UIPanelButtonTemplate");
-    f:SetPoint("TOPLEFT", 10, pframe.y_offset+1);
-    f:SetText(L["Reset all colors to default"]);
-    f:SetWidth(200);
-    f:SetScript("OnClick", function()
-        for _, v in ipairs(color_tags) do
-            set_default_color(v[1]);
-        end
-    end);
-
     show_selected_color();
-    pframe.y_offset = pframe.y_offset - 25;
 
     pframe.y_offset = pframe.y_offset - 10;
     make_divider(pframe);
@@ -365,6 +355,12 @@ local function create_sw_ui_settings_frame(pframe)
     };
     multi_row_checkbutton(debug_settings, pframe, 1);
 
+    defaults_button(pframe, L["General defaults"], L["Settings"], function()
+        for _, v in ipairs(color_tags) do
+            set_default_color(v[1]);
+        end
+        show_selected_color();
+    end);
     make_frame_scrollable(pframe);
 end
 
