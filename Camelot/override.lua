@@ -36,6 +36,10 @@ sc.friendly_mouseover_healer =
     sc.class == sc.classes.shaman or
     (sc.class == sc.classes.mage and bit.band(sc.game_mode, sc.game_modes.season_of_discovery) ~= 0);
 
+-- Preparation, battleground auras are unreadable so its end is never seen
+sc.player_buffs[422621] = nil;
+sc.class_buffs[422621] = nil;
+
 -- Procs per minute (ppm) of item chance on hit effects, by item id. This data is not available in the client, and
 -- is set to 1 ppm (1.5 for extra attacks) as a placeholder. Override it here when a more accurate ppm is known.
 for item, ppm in pairs({

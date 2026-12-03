@@ -139,6 +139,7 @@ end
 -- a friendly mouseover on every read
 local aura_changed = { player = true, target = true };
 local last_read_scanned = false;
+local player_died = false;
 
 for unit, _ in pairs(aura_changed) do
     local f = CreateFrame("Frame");
@@ -173,7 +174,10 @@ local function keep_restricted_buffs(loadout, prev, unit, expire)
     local now = GetTime();
     for id, buff_info in pairs(prev.detected_buffs[unit]) do
         local t = prev_expires[id];
-        if not (expire and t and t ~= 0 and now >= t and (on_player or buff_info.player_owned)) then
+        local info = sc.aura_info[id];
+        local lost_on_death = player_died and on_player and not (info and info.persists);
+        if not lost_on_death and
+            not (expire and t and t ~= 0 and now >= t and (on_player or buff_info.player_owned)) then
             kept[id] = buff_info;
             expires[id] = t;
         end
@@ -356,8 +360,12 @@ if tracks_expiry then
     local f = CreateFrame("Frame");
     f:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player");
     f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player");
+    f:RegisterEvent("PLAYER_DEAD");
     f:SetScript("OnEvent", function(_, event, _, a, b, c)
-        if event == "UNIT_SPELLCAST_SENT" then
+        if event == "PLAYER_DEAD" then
+            player_died = true;
+            wipe(own_casts);
+        elseif event == "UNIT_SPELLCAST_SENT" then
             local target, cast_guid, id = a, b, c;
             sent_guid = nil;
             -- no target or our name is a cast on us, a secret target is unknown
@@ -688,6 +696,7 @@ local function detect_buffs(loadout, prev)
             end
         end
         wipe(own_casts);
+        player_died = false;
         if C_CooldownViewer then
             cdm_restricted_buffs(loadout);
         end
@@ -755,6 +764,7 @@ local function detect_buffs(loadout, prev)
     end
     last_read_scanned = true;
     wipe(own_casts);
+    player_died = false;
     sync_cast_stacks(loadout);
 
     if __spellcoda_test_all_data__ then

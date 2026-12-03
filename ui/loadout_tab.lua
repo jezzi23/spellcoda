@@ -684,10 +684,9 @@ local function create_sw_ui_loadout_frame(pframe)
 
         local unseen = config.combat_unseen_buffs;
         local unseen_options = {
-            { unseen.keep, L["Keep from combat start"], L["Buffs up when combat starts count for the whole fight."] },
-            { unseen.expire, L["Keep until they expire"],
-                L["Buffs up when combat starts count until they run out. Your own casts on yourself refresh them."] },
-            { unseen.drop, L["Drop"], L["Buffs do not count in combat, except shapeshift forms."] },
+            { unseen.keep, L["Keep from combat start"] },
+            { unseen.expire, L["Keep until expiration"] },
+            { unseen.drop, L["Drop"] },
         };
         local dd = libDD:Create_UIDropDownMenu("__sc_frame_setting_loadout_combat_unseen_buffs", bf);
         dd._type = "DropDownMenu";
@@ -705,9 +704,6 @@ local function create_sw_ui_loadout_frame(pframe)
                 libDD:UIDropDownMenu_AddButton({
                         text = v[2],
                         checked = config.settings.loadout_combat_unseen_buffs == v[1],
-                        tooltipTitle = v[2],
-                        tooltipText = v[3],
-                        tooltipOnButton = true,
                         func = function()
                             sc.loadouts.force_update = true;
                             config.settings.loadout_combat_unseen_buffs = v[1];
@@ -721,6 +717,7 @@ local function create_sw_ui_loadout_frame(pframe)
         dd.init_func();
 
         local help_icon = make_help_icon_tooltip(nil, bf, L["Most buffs cannot be read while in combat"],
+            L["These options are different ways to mitigate this limitation imposed on addons."].."\n"..
             L["Buffs tracked in Blizzard's Cooldown Manager are still followed."]);
         help_icon:SetPoint("LEFT", dd, "RIGHT", 0, 3);
 
