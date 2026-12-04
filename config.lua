@@ -45,6 +45,7 @@ local default_settings     = {
     tooltip_display_avg_cast                                    = true,
     tooltip_display_cast_until_oom                              = false,
     tooltip_display_cast_and_tap                                = false,
+    tooltip_display_coef                                        = false,
     tooltip_display_sp_effect_calc                              = true,
     tooltip_display_sp_effect_ratio                             = false,
     tooltip_display_spell_id                                    = false,
@@ -57,6 +58,7 @@ local default_settings     = {
     tooltip_double_line                                         = false,
     tooltip_clear_original                                      = false,
     tooltip_hide_cd_coom                                        = false,
+    tooltip_hide_chances                                        = false,
 
     tooltip_disable_item                                        = false,
     tooltip_item_leveling_skill_normalize                       = true,

@@ -312,6 +312,16 @@ local function effect_line_desc(info, desc_key, count_key, i)
     return info[desc_key .. i];
 end
 
+local function chance_suffix(chance, detail)
+    if config.settings.tooltip_hide_chances then
+        return detail and string.format(" (%s)", detail) or "";
+    end
+    if detail then
+        return string.format(" (%.2f%%||%s)", 100 * chance, detail);
+    end
+    return string.format(" (%.2f%%)", 100 * chance);
+end
+
 local function effect_line_shown(flags, eval_flags)
     return bit.band(flags, effect_flags.optimistic) == 0 or
         bit.band(eval_flags, evaluation_flags.assume_single_effect) == 0;
@@ -1150,7 +1160,7 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
             local hit_str;
             local hit = info.hit_normal1 * info.direct_utilization1;
             if hit ~= 1 then
-                hit_str = string.format(" (%.2f%%)", hit * 100);
+                hit_str = chance_suffix(hit);
             else
                 hit_str = "";
             end
@@ -1207,11 +1217,10 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
                     local avg_red = 0.5 * (stats.glance_min + stats.glance_max);
                     add_line(
                         tooltip,
-                        string.format("%s (%.2f%%|%.2fx to %.2fx):",
+                        string.format("%s%s:",
                             effect_line_desc(info, "direct_description", "direct_count", i),
-                            100 * info["hit_normal" .. i] * info["direct_utilization" .. i],
-                            stats.glance_min,
-                            stats.glance_max
+                            chance_suffix(info["hit_normal" .. i] * info["direct_utilization" .. i],
+                                string.format("%.2fx to %.2fx", stats.glance_min, stats.glance_max))
                         ),
                         string.format("(%.0f to %.0f) to (%.0f to %.0f)%s",
                             math.floor(info["min_noncrit_if_hit" .. i] * stats.glance_min / avg_red),
@@ -1225,9 +1234,9 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
                 elseif info["min_noncrit_if_hit" .. i] ~= info["max_noncrit_if_hit" .. i] then
                     add_line(
                         tooltip,
-                        string.format("%s (%.2f%%):",
+                        string.format("%s%s:",
                             effect_line_desc(info, "direct_description", "direct_count", i),
-                            100 * info["hit_normal" .. i] * info["direct_utilization" .. i]),
+                            chance_suffix(info["hit_normal" .. i] * info["direct_utilization" .. i])),
                         string.format("%.0f to %.0f%s%s",
                             math.floor(info["min_noncrit_if_hit" .. i]),
                             math.ceil(info["max_noncrit_if_hit" .. i]),
@@ -1238,9 +1247,9 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
                 elseif info["min_noncrit_if_hit" .. i] ~= 0 then
                     add_line(
                         tooltip,
-                        string.format("%s (%.2f%%):",
+                        string.format("%s%s:",
                             effect_line_desc(info, "direct_description", "direct_count", i),
-                            100 * info["hit_normal" .. i] * info["direct_utilization" .. i]),
+                            chance_suffix(info["hit_normal" .. i] * info["direct_utilization" .. i])),
                         string.format("%.1f%s%s",
                             info["min_noncrit_if_hit" .. i],
                             school_suffix(info["direct_school" .. i]),
@@ -1287,7 +1296,7 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
             crit_mod = stats.crit_mod * (1.0 + special_crit_mod);
         end
 
-        local crit_chance_info_str = string.format(" (%.2f%%||%.2fx)", info.crit1 * 100, crit_mod);
+        local crit_chance_info_str = chance_suffix(info.crit1, string.format("%.2fx", crit_mod));
         if spell.direct and (info.crit1 ~= 0 or
                 (spell.direct.school1 == schools.physical and
                     bit.band(spell.direct.flags, comp_flags.no_attack) == 0)) then
@@ -1347,9 +1356,9 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
                     if info["min_crit_if_hit" .. i] ~= info["max_crit_if_hit" .. i] then
                         add_line(
                             tooltip,
-                            string.format("%s (%.2f%%):",
+                            string.format("%s%s:",
                                 effect_line_desc(info, "direct_description", "direct_count", i),
-                                100 * info["crit" .. i] * info["direct_utilization" .. i]),
+                                chance_suffix(info["crit" .. i] * info["direct_utilization" .. i])),
                             string.format("%.0f to %.0f%s",
                                 math.floor(info["min_crit_if_hit" .. i]),
                                 math.ceil(info["max_crit_if_hit" .. i]),
@@ -1359,9 +1368,9 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
                     else
                         add_line(
                             tooltip,
-                            string.format("%s (%.2f%%):",
+                            string.format("%s%s:",
                                 effect_line_desc(info, "direct_description", "direct_count", i),
-                                100 * info["crit" .. i] * info["direct_utilization" .. i]),
+                                chance_suffix(info["crit" .. i] * info["direct_utilization" .. i])),
                             string.format("%.1f%s",
                                 info["min_crit_if_hit" .. i],
                                 school_suffix(info["direct_school" .. i])),
@@ -1469,7 +1478,7 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
             local hit_str;
             local hit = info.ot_hit_normal1 * info.ot_utilization1;
             if hit ~= 1 then
-                hit_str = string.format(" (%.2f%%)", hit * 100);
+                hit_str = chance_suffix(hit);
             else
                 hit_str = "";
             end
@@ -1526,9 +1535,9 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
                     if info["ot_min_noncrit_if_hit" .. i] ~= info["ot_max_noncrit_if_hit" .. i] then
                         add_line(
                             tooltip,
-                            string.format("%s (%.2f%%):",
+                            string.format("%s%s:",
                                 effect_line_desc(info, "ot_description", "ot_count", i),
-                                100 * info["ot_hit_normal" .. i] * info["ot_utilization" .. i]),
+                                chance_suffix(info["ot_hit_normal" .. i] * info["ot_utilization" .. i])),
                             string.format("%.0f %s %.0f %s %.1fs (%.0f %s %.0f %s %.1fs x %.0f)",
                                 math.floor(info["ot_min_noncrit_if_hit" .. i]),
                                 L["to"],
@@ -1546,9 +1555,9 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
                     else
                         add_line(
                             tooltip,
-                            string.format("%s (%.2f%%):",
+                            string.format("%s%s:",
                                 effect_line_desc(info, "ot_description", "ot_count", i),
-                                100 * info["ot_hit_normal" .. i] * info["ot_utilization" .. i]),
+                                chance_suffix(info["ot_hit_normal" .. i] * info["ot_utilization" .. i])),
                             string.format("%.1f %s %.1fs (%.1f %s %.1fs x %.0f)",
                                 info["ot_min_noncrit_if_hit" .. i],
                                 L["over"],
@@ -1581,7 +1590,7 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
 
                     crit_mod_ot = crit_mod_ot * (1 + special_crit_mod);
                 end
-                local crit_chance_info_str = string.format(" (%.2f%%||%.2fx)", info.ot_crit1 * 100, crit_mod_ot);
+                local crit_chance_info_str = chance_suffix(info.ot_crit1, string.format("%.2fx", crit_mod_ot));
 
                 local ramped;
                 if info.ot_min_noncrit_if_hit1 ~= 0 then
@@ -1641,9 +1650,9 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
                         if info["ot_min_crit_if_hit" .. i] ~= info["ot_max_crit_if_hit" .. i] then
                             add_line(
                                 tooltip,
-                                string.format("%s (%.2f%%):",
+                                string.format("%s%s:",
                                     effect_line_desc(info, "ot_description", "ot_count", i),
-                                    100 * (info["ot_crit" .. i] * info["ot_utilization" .. i])),
+                                    chance_suffix(info["ot_crit" .. i] * info["ot_utilization" .. i])),
                                 string.format("%.0f %s %.0f %s %.1fs (%.0f %s %.0f %s %.1fs x %.0f)",
                                     math.floor(info["ot_min_crit_if_hit" .. i]),
                                     L["to"],
@@ -1661,9 +1670,9 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
                         else
                             add_line(
                                 tooltip,
-                                string.format("%s (%.2f%%):",
+                                string.format("%s%s:",
                                     effect_line_desc(info, "ot_description", "ot_count", i),
-                                    100 * info["ot_crit" .. i] * info["ot_utilization" .. i]),
+                                    chance_suffix(info["ot_crit" .. i] * info["ot_utilization" .. i])),
                                 string.format("%.1f %s %.1fs (%.1f %s %.1fs x %.0f)",
                                     info["ot_min_crit_if_hit" .. i],
                                     L["over"],
@@ -1990,6 +1999,28 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
         end
     end
 
+    if config.settings.tooltip_display_coef then
+        local direct = spell.direct and stats.coef > 0 and bit.band(eval_flags, evaluation_flags.isolate_periodic) == 0;
+        local periodic = spell.periodic and stats.coef_ot > 0 and bit.band(eval_flags, evaluation_flags.isolate_direct) == 0;
+        local coef_str = "";
+        if direct then
+            coef_str = string.format("%.1f%%", 100 * stats.coef);
+        end
+        if direct and periodic then
+            coef_str = coef_str .. " " .. L["direct"] .. " | ";
+        end
+        if periodic then
+            coef_str = coef_str .. string.format("%.1f%%%s (%.1f%% x %.0f)",
+                100 * stats.coef_ot * info.ot_ticks1,
+                direct and " " .. L["periodic"] or "",
+                100 * stats.coef_ot,
+                info.ot_ticks1
+            );
+        end
+        if direct or periodic then
+            add_line(tooltip, string.format("%s (%s):", L["Coef"], pwr), coef_str, effect_color("sp_effect"));
+        end
+    end
     if config.settings.tooltip_display_sp_effect_calc then
         if spell.direct and stats.coef > 0 and bit.band(eval_flags, evaluation_flags.isolate_periodic) == 0 then
             local armor_dr_adjusted = 1 / (1 - stats.target_dr);
@@ -2127,7 +2158,7 @@ local function append_tooltip_resource_regen(tooltip, info, spell)
     if spell.periodic then
         local chance_str = "";
         if info.tick_chance ~= 1.0 then
-            chance_str = string.format(" (%.2f%%)", 100 * info.tick_chance);
+            chance_str = chance_suffix(info.tick_chance);
         end
         add_line(
             tooltip,

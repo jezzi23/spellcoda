@@ -62,13 +62,18 @@ local function create_tooltip_spells_frame(pframe)
             id = "tooltip_hide_cd_coom",
             txt = L["Disable casts until OOM for CDs"],
             tooltip = L["Hides casts until OOM for spells with cooldowns."]
+        },
+        {
+            id = "tooltip_hide_chances",
+            txt = L["Hide event probabilities"],
+            tooltip = L["Hides the probability of events in spell tooltip lines. E.g.\nDamage (83.6%): 671 to 789\nbecomes\nDamage: 671 to 789"]
         }
     }, pframe, 2)) do
 
         tsfs[#tsfs + 1] = v;
     end
 
-    pframe.y_offset = pframe.y_offset - 5;
+    pframe.y_offset = pframe.y_offset - 25;
 
     f_txt = pframe:CreateFontString(nil, "OVERLAY");
     f_txt:SetFontObject(GameFontNormal);
@@ -190,9 +195,15 @@ local function create_tooltip_spells_frame(pframe)
         --    tooltip = L["Intended for debugging."]
         --},
         {
-            id = "tooltip_display_sp_effect_calc",
-            txt = L["Coef & SP/AP effect"],
+            id = "tooltip_display_coef",
+            txt = L["Coef (simple)"],
             color_tag = "sp_effect",
+        },
+        {
+            id = "tooltip_display_sp_effect_calc",
+            txt = L["Coef & SP/AP breakdown"],
+            color_tag = "sp_effect",
+            tooltip = L["Shows the math from coefficient to resulting effect"],
         },
         {
             id = "tooltip_display_sp_effect_ratio",
@@ -374,7 +385,7 @@ local function create_tooltip_spells_frame(pframe)
     local ehp_text = getglobal(ehp_check:GetName().."Text");
     ehp_check:SetHitRectInsets(0, -ehp_text:GetStringWidth(), 0, 0);
     make_dodge_drag_button(pframe, ehp_check:GetFrameLevel() + 2):SetPoint("LEFT", ehp_text, "RIGHT", 10, 0);
-    pframe.y_offset = pframe.y_offset - 25;
+    pframe.y_offset = pframe.y_offset - 5;
 
     defaults_button(pframe, L["Spell defaults"], L["Spells"], nil, { "tooltip_disable" });
     make_frame_scrollable(pframe);
