@@ -441,6 +441,13 @@ local function init(ratings)
         local _, mp1_not_casting = mana_regen(s);
         return mp1_not_casting;
     end);
+    if client_matches(bit.bor(client_flags.vanilla, client_flags.forever)) then
+        scalar({"def.defense"}, L["Defense skill"], function(s)
+            return lv(s, "defense")
+                +
+                from_rating(s, 1, s.effects.raw.defense_skill_rating_flat, combat_ratings.CR_DEFENSE_SKILL);
+        end);
+    end
     scalar({"def.dodge"}, L["Dodge"], function(s)
         return lv(s, "dodge")
             +
