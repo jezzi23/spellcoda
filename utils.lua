@@ -336,6 +336,15 @@ local function curve_value(pts, curve_id)
     return val;
 end
 
+-- effects.raw.class_misc is four 8 bit counters
+local function class_misc_one(counter)
+    return 2 ^ (8 * counter);
+end
+
+local function class_misc_count(effects, counter)
+    return bit.band(bit.rshift(effects.raw.class_misc, 8 * counter), 255);
+end
+
 local dummy_min_idx = 1;
 local dummy_max_idx = 2;
 local dummy_iid_idx = 3;
@@ -364,6 +373,16 @@ local function dummy_value(dummy_id, iid, pts)
 
     end
     return 0;
+end
+
+local function talent_dummy_value(name, iid, pts)
+    if pts == 0 then
+        return 0;
+    end
+    if sc.talent_ranks then
+        return dummy_value(sc.talent_ranks[sc.talent_idx[name]][pts], iid);
+    end
+    return dummy_value(sc.lookups[name], iid, pts);
 end
 
 local function write_item_info_from_link(info, link)
@@ -527,6 +546,9 @@ utils.alias_all_ranks               = alias_all_ranks;
 utils.spell_lname                   = spell_lname;
 utils.curve_value                   = curve_value;
 utils.dummy_value                   = dummy_value;
+utils.talent_dummy_value            = talent_dummy_value;
+utils.class_misc_one                = class_misc_one;
+utils.class_misc_count              = class_misc_count;
 utils.assign_color_tag              = assign_color_tag;
 utils.write_item_info_from_link     = write_item_info_from_link;
 utils.request_item_data             = request_item_data;

@@ -423,8 +423,9 @@ local function apply_talents(loadout, effects, wowhead_code, forced, undo)
                                  nil,
                                  pts);
                     -- a castable talent (Seal of Command) procs through its buff
-                    if sc.procs[effect_id] and not sc.spells[effect_id] then
-                        apply_proc(effects, effect_id, "any", undo);
+                    local proc = sc.procs[effect_id];
+                    if proc and not sc.spells[effect_id] then
+                        apply_proc(effects, effect_id, "any", undo, proc.chance_curve and pts);
                     end
                 end
             end

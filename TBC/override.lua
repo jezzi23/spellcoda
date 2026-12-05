@@ -70,6 +70,8 @@ if sc.class == sc.classes.mage then
                 table.insert(sc.hostile_buffs[id], freeze_detection_aura);
             end
         end
+        sc.hostile_buffs[12494] = sc.hostile_buffs[12494] or {}; -- frostbite
+        table.insert(sc.hostile_buffs[12494], freeze_detection_aura);
     end
 
     for _, v in pairs(rank_seqs[spids.ice_barrier]) do
@@ -232,6 +234,10 @@ elseif sc.class == sc.classes.shaman then
         16246 -- clearcast
     };
 
+    sc.friendly_buffs[lookups.healing_way] = {
+        {"ability", "vuln_mod", 0.01*sc.dummies[lookups.healing_way][1][1], {spids.healing_wave}, sc.aura_flags.mul, -1},
+    };
+
     -- THREAT
     add_threat_mod_all_ranks({
         {spids.earth_shock, 1.0}
@@ -261,6 +267,25 @@ elseif sc.class == sc.classes.warlock then
     end
     for _, v in pairs(rank_seqs[spids.dark_pact]) do
         spells[v].direct.coef = spell_coef_lvl_adjusted(0.96, spells[v].lvl_req);
+    end
+
+    do
+        -- for soul siphon
+        local affliction_aura = {"raw", "class_misc", 1, nil, sc.aura_flags.stacks_as_charges, -1};
+        local ids = {32386, 32388, 32389, 32390, 32391}; -- shadow embrace
+        for _, v in ipairs({
+            "corruption", "siphon_life", "unstable_affliction", "seed_of_corruption", "curse_of_agony", "curse_of_doom",
+            "curse_of_the_elements", "curse_of_tongues", "curse_of_weakness", "curse_of_recklessness",
+            "curse_of_exhaustion", "fear", "howl_of_terror", "death_coil",
+        }) do
+            for _, id in ipairs(rank_seqs[spids[v]]) do
+                table.insert(ids, id);
+            end
+        end
+        for _, id in ipairs(ids) do
+            sc.hostile_buffs[id] = sc.hostile_buffs[id] or {};
+            table.insert(sc.hostile_buffs[id], affliction_aura);
+        end
     end
 elseif sc.class == sc.classes.rogue then
     for _, v in pairs(rank_seqs[spids.rupture]) do

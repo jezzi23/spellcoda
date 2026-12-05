@@ -86,7 +86,7 @@ local client_spell_res                              = sc.mechanics.client_spell_
 local calc = sc.calc;
 
 local info_buffer = {};
-local stats_buffer = {};
+local stats_buffer = { clearcast_on_crit_lookback_len = 0, becomes_instant_p = 0, extra_cast_time_flat = 0 };
 
 local secondary_info = {};
 local secondary_stats = {};
@@ -608,16 +608,41 @@ local function stats_hit(res_mitigation, attack_skill, attack_subclass, bid, com
     end
 end
 
+local function equipped_mask(effects, attack_subclass)
+    local mask = (attack_subclass and bit_lshift(1, attack_subclass)) or 0;
+    if effects.raw.can_block > 0 then
+        mask = bit_bor(mask, bit_lshift(1, sc.shield_as_wpn_subclass_hack));
+    end
+    return mask;
+end
+
+local function caster_phys_mod(effects, attack_subclass)
+    local mod = effects.mul.raw.phys_mod;
+    local equipped = equipped_mask(effects, attack_subclass);
+    for mask, v in pairs(effects.mul.wpn_subclass.phys_mod) do
+        if bit_band(mask, equipped) ~= 0 then
+            mod = mod * v;
+        end
+    end
+    return mod;
+end
+
 local function stats_threat_mod(bid, comp, spell, effects)
 
     local threat_mod_flat = effects.ability.threat_flat[bid] or 0.0;
-    local threat_mod = effects.ability.threat[bid] or 0.0;
+    local threat_mul = 1.0 + (effects.ability.threat[bid] or 0.0);
 
     if bit_band(spell.flags, heal_or_absorb_flags) == 0 then
-        threat_mod = threat_mod + effects.by_school.threat[comp.school1];
+        threat_mul = threat_mul * effects.mul.by_school.threat[comp.school1];
+        local equipped = equipped_mask(effects);
+        for mask, v in pairs(effects.mul.wpn_subclass.threat) do
+            if bit_band(mask, equipped) ~= 0 then
+                threat_mul = threat_mul * v;
+            end
+        end
     end
 
-    return threat_mod_flat, threat_mod;
+    return threat_mod_flat, threat_mul - 1.0;
 end
 
 local function stats_avoidances(attack_skill, comp, spell, loadout, effects)
@@ -667,6 +692,9 @@ local function stats_avoidances(attack_skill, comp, spell, loadout, effects)
         0.0025*effects.raw.expertise_rating_flat/(loadout.cr_scaling * cr_weights[CR_EXPERTISE]));
 
     dodge = dodge - expertise_reduction;
+    if sc.mechanics.client_dodge_reduction then
+        dodge = dodge - sc.mechanics.client_dodge_reduction(spell, effects);
+    end
     parry = parry - expertise_reduction;
 
     return math_max(0.0, dodge),math_max(0.0, parry), math_max(0.0, block), block_amount;
@@ -906,14 +934,7 @@ local function stats_spell_mod(dr, attack_subclass, bid, comp, spell, effects, s
 
     elseif comp.school1 == schools.physical then
         -- add phys mod that affects weapon subclasses
-        local mod = effects.mul.raw.phys_mod * effects.mul.raw.vuln_phys;
-        if attack_subclass then
-            for mask, v in pairs(effects.mul.wpn_subclass.phys_mod) do
-                if bit_band(mask, bit_lshift(1, attack_subclass)) ~= 0 then
-                    mod = mod * v;
-                end
-            end
-        end
+        local mod = caster_phys_mod(effects, attack_subclass) * effects.mul.raw.vuln_phys;
         if bit_band(comp.flags, comp_flags.bleed) ~= 0 then
             mod = mod * effects.mul.raw.vuln_bleed;
         end
@@ -1159,7 +1180,7 @@ local function stats_avg_cost(cost, stats, bid, spell, loadout, effects)
             +
             stats.resource_refund_mul_crit * stats.crit
             +
-            stats.resource_refund_mul_hit * (1.0 - stats.miss);
+            stats.resource_refund_mul_hit * stats.hit;
 
         if effects.ability.refund[bid] and effects.ability.refund[bid] ~= 0 then
             local refund = effects.ability.refund[bid];
@@ -1170,6 +1191,8 @@ local function stats_avg_cost(cost, stats, bid, spell, loadout, effects)
         -- unconfirmed, 80% back on a miss, dodge or parry (wowsims classic + tbc, cmangos), combo points stay
         local refunded = spell.power_type == powers.combopoints and 1.0 or 0.8;
         resource_refund = resource_refund + refunded*cost*(1.0 - stats.hit);
+    elseif stats.refunded_on_fail then
+        resource_refund = resource_refund + stats.refunded_on_fail*cost*(1.0 - stats.hit);
     end
 
     -- for the tooltip's refund note
@@ -1495,6 +1518,7 @@ function on_hit.extra_entry(e, proc, proc_id, hand, loadout, effects, flags)
             on_hit.special_attack.base_id = 0;
         end
         attack = on_hit.special_attack;
+        attack.beneficiary_id = proc_id;
     end
     local ap = proc.ap or 0;
     if proc.ap_per_lvl then
@@ -1502,7 +1526,7 @@ function on_hit.extra_entry(e, proc, proc_id, hand, loadout, effects, flags)
     end
     local hand_flag = (hand == "oh" and evaluation_flags.isolate_oh) or evaluation_flags.isolate_mh;
     local info, stats = on_hit.info, on_hit.stats;
-    on_hit.extra_ap = ap;
+    on_hit.extra_ap = ap * (1.0 + (effects.aura_pts[-1][proc_id] or 0.0) + (effects.aura_pts[0][proc_id] or 0.0));
     spell_stats_info(info, stats, attack, loadout, effects,
                      bit_bor(flags, evaluation_flags.no_on_hit_procs, hand_flag), auto_attack_spell_id);
     on_hit.extra_ap = 0;
@@ -1582,8 +1606,14 @@ end
 on_hit.ctx = {};
 
 -- with a cooldown p / (1 + k p), k the landed white swings within it
-function on_hit.chance(proc, proc_id, is_any, ctx)
+function on_hit.chance(proc, proc_id, count, is_any, ctx, effects)
     local p = proc.chance;
+    if proc.chance_curve then
+        p = 0.01 * sc.utils.curve_value(count, proc.chance_curve);
+    end
+    if p and proc.poison then
+        p = p + 0.01 * sc.utils.talent_dummy_value("improved_poisons", 0, talent_pts(effects, talent_idx.improved_poisons));
+    end
     if not p then
         local ppm = proc.ppm;
         if proc.per_swing then
@@ -1614,7 +1644,7 @@ function on_hit.pass(counts, is_any, pass, ctx, loadout, effects)
             (pass == 1) == (proc.extra_attacks ~= nil) and
             (not proc.wpn_mask or (ctx.subclass and bit_band(proc.wpn_mask, bit_lshift(1, ctx.subclass)) ~= 0)) then
 
-            local p = on_hit.chance(proc, id, is_any, ctx);
+            local p = on_hit.chance(proc, id, n, is_any, ctx, effects);
             if pass == 1 then
                 local hand = (proc.extra_special and ctx.hand) or "mh";
                 local cache = (proc.extra_special and ctx.cache_hand) or ctx.cache_mh;
@@ -1703,9 +1733,42 @@ add_on_hit_procs = function(stats, spell, loadout, effects, eval_flags)
     end
 end
 
+local function bear_crit_rage(loadout, effects)
+    if class ~= classes.druid or loadout.shapeshift ~= 1 then
+        return 0.0;
+    end
+    -- renamed on forever
+    local pts = talent_pts(effects, talent_idx.primal_fury or talent_idx.blood_frenzy);
+    if pts == 0 then
+        return 0.0;
+    end
+    local chance = (lookups.blood_frenzy and 0.01 * dummy_value(lookups.blood_frenzy, 0, pts)) or 0.5 * pts;
+    return chance * 0.1 * dummy_value(16959, 0);
+end
+
 local class_stats_spell = (function()
     if class == classes.warrior then
-        return function(anycomp, bid, stats, spell, loadout, effects)
+        return function(anycomp, bid, stats, spell, loadout, effects, eval_flags)
+            local pts = talent_pts(effects, talent_idx.deep_wounds);
+            local direct = spell.direct;
+            if pts ~= 0 and direct and direct.school1 == schools.physical and
+                bit_band(direct.flags, comp_flags.no_attack) == 0 and
+                bit_band(spell.flags, spell_flags.requires_ranged_slot) == 0 then
+                local hand = (bit_band(eval_flags, evaluation_flags.isolate_oh) ~= 0 and "oh") or "mh";
+                local raw = effects.raw;
+                local dmg = 0.5 * (raw["wpn_min_"..hand] + raw["wpn_max_"..hand]);
+                if sc.mechanics.deep_wounds_sheet_damage then
+                    dmg = (dmg + (loadout.ap + raw.ap_flat) * dps_per_ap * raw["wpn_delay_"..hand]) *
+                        caster_phys_mod(effects, raw["wpn_subclass_"..hand]);
+                end
+                add_extra_effect(stats,
+                                 bit_bor(effect_flags.is_periodic, effect_flags.triggers_on_crit, effect_flags.use_flat),
+                                 1.0,
+                                 spell_lname(lookups.deep_wounds or sc.talent_ranks[talent_idx.deep_wounds][pts]),
+                                 ((lookups.deep_wounds and 0.01 * dummy_value(lookups.deep_wounds, 0, pts)) or 0.2 * pts) * dmg,
+                                 4,
+                                 3);
+            end
         end
     elseif class == classes.paladin then
         return function(anycomp, bid, stats, spell, loadout, effects)
@@ -1715,6 +1778,12 @@ local class_stats_spell = (function()
         end
     elseif class == classes.rogue then
         return function(anycomp, bid, stats, spell, loadout, effects)
+            local pts = talent_pts(effects, talent_idx.relentless_strikes);
+            if pts ~= 0 and bit_band(spell.flags, finishing_move_flags) ~= 0 then
+                local chance = (lookups.relentless_strikes and 0.01 * dummy_value(lookups.relentless_strikes, 0, pts)) or 0.2;
+                stats.resource_refund_mul_hit = stats.resource_refund_mul_hit +
+                    math_min(1.0, chance * stats.combo_pts) * dummy_value(14181, 0);
+            end
         end
     elseif class == classes.priest then
         return function(anycomp, bid, stats, spell, loadout, effects, eval_flags)
@@ -1800,17 +1869,20 @@ local class_stats_spell = (function()
                 -- ignite
                 local pts = talent_pts(effects, talent_idx.ignite);
                 if pts ~= 0 and spell.direct and spell.direct.school1 == schools.fire then
-                    -- % ignite double dips in % multipliers
-                    local double_dip = stats.spell_dmg_mod_mul *
-                    effects.mul.by_school.dmg_mod[schools.fire] *
-                    effects.mul.by_school.vuln_mod[schools.fire];
+                    local ignite = (lookups.ignite and 0.01*dummy_value(lookups.ignite, 0, pts)) or pts*0.08;
+                    local double_dip = 1.0;
+                    if sc.mechanics.ignite_double_dips then
+                        double_dip = stats.spell_dmg_mod_mul *
+                            effects.mul.by_school.dmg_mod[schools.fire] *
+                            effects.mul.by_school.vuln_mod[schools.fire];
+                    end
 
                     add_extra_effect(
                         stats,
                         bit_bor(effect_flags.triggers_on_crit, effect_flags.should_track_crit_mod, effect_flags.is_periodic),
                         1.0,
                         L["Ignite"],
-                        (pts * 0.08) * double_dip,
+                        ignite * double_dip,
                         2,
                         2
                      );
@@ -1818,14 +1890,6 @@ local class_stats_spell = (function()
                 if num_set_pieces(effects, 210) >= 8 and
                     (bid == spids.frostbolt or bid == spids.fireball or bid == spids.frostfire_bolt) then
                     stats.becomes_instant_p = stats.becomes_instant_p + 0.1;
-                end
-
-                -- class_misc tracking freeze effects, shatter is in the client mechanics
-                if effects.raw.class_misc > 0 then
-
-                    if bid == spids.ice_lance then
-                        stats.target_vuln_mod_mul = stats.target_vuln_mod_mul * 3;
-                    end
                 end
             end
         end
@@ -1843,6 +1907,9 @@ local class_stats_spell = (function()
                 if num_set_pieces(effects, 1700) >= 4 then
                     stats.resource_refund = stats.resource_refund + 0.25 * 0.35 * stats.original_base_cost;
                 end
+            end
+            if spell.power_type == powers.rage and spell.direct then
+                stats.resource_refund_mul_crit = stats.resource_refund_mul_crit + bear_crit_rage(loadout, effects);
             end
         end
     end
@@ -1959,6 +2026,7 @@ local function stats_for_spell(stats, spell, loadout, effects, eval_flags)
     stats.spell_dmg_mod_mul = 1.0;
     stats.effect_mod = 1.0 + (effects.ability.effect_mod[benefit_id] or 0.0);
     stats.effect_mod_ot = 1.0 + (effects.ability.effect_mod_ot[benefit_id] or 0.0);
+    stats.tick_growth = nil;
     stats.effect_mod_flat = effects.ability.effect_mod_flat[benefit_id] or 0.0;
     stats.effect_mod_ot_flat = effects.ability.effect_mod_ot_flat[benefit_id] or 0.0;
     stats.base_mod = 1.0 + (effects.ability.base_mod[benefit_id] or 0.0);
@@ -1995,6 +2063,7 @@ local function stats_for_spell(stats, spell, loadout, effects, eval_flags)
     stats.resource_refund = 0.0;
     stats.resource_refund_mul_crit = 0.0; -- resource refunded to be multiplied by crit
     stats.resource_refund_mul_hit = 0.0; -- resource refunded to be multiplied by hit
+    stats.refunded_on_fail = nil;
     -- resource refunded to be multiplied by pontentially modified spell cost and by hit
 
     stats.clearcast_on_crit_lookback_len = 0;
@@ -2854,8 +2923,8 @@ local function spell_info(info, spell, stats, loadout, effects, eval_flags, spel
             info[v] = info[v] - atk[v];
         end
         -- the replaced swing makes no rage
-        if spell.power_type == powers.rage and atk.rage_per_swing then
-            stats.cost_lost_swing = atk.rage_per_swing;
+        if spell.power_type == powers.rage and atk.power_per_swing then
+            stats.cost_lost_swing = atk.power_per_swing;
             stats.cost = stats.cost + stats.cost_lost_swing;
             if stats.cast_time ~= 0 then
                 stats.cost_per_sec = stats.cost / stats.cast_time;
@@ -2892,13 +2961,21 @@ local function spell_info(info, spell, stats, loadout, effects, eval_flags, spel
         if not oh then
             wpn_speed = select(3, mh_weapon(loadout, effects));
         end
-        info.rage_per_swing = sc.mechanics.client_white_swing_rage(stats, dmg, wpn_speed, oh, loadout, effects);
-        info.rage_per_sec = 0;
+        info.power_per_swing = sc.mechanics.client_white_swing_rage(stats, dmg, wpn_speed, oh, loadout, effects) +
+            stats.crit * bear_crit_rage(loadout, effects);
+        info.power_per_sec = 0;
         if stats.cast_time ~= 0 then
-            info.rage_per_sec = info.rage_per_swing / stats.cast_time;
+            info.power_per_sec = info.power_per_swing / stats.cast_time;
         end
+    elseif spell.base_id == auto_attack_spell_id and effects.raw.wpn_delay_oh > 0 and
+        talent_pts(effects, talent_idx.combat_potency) ~= 0 then
+        info.power_per_swing = 0;
+        if bit_band(eval_flags, evaluation_flags.isolate_oh) ~= 0 then
+            info.power_per_swing = stats.hit * 0.2 * talent_pts(effects, talent_idx.combat_potency) * dummy_value(35542, 0);
+        end
+        info.power_per_sec = (stats.cast_time ~= 0 and info.power_per_swing / stats.cast_time) or 0;
     else
-        info.rage_per_swing, info.rage_per_sec = nil, nil;
+        info.power_per_swing, info.power_per_sec = nil, nil;
     end
 
     if effects.raw.wpn_delay_oh > 0 and
@@ -2923,8 +3000,8 @@ local function spell_info(info, spell, stats, loadout, effects, eval_flags, spel
 
         info.effect_per_sec = info.effect_per_sec + info.oh_info.effect_per_sec;
         info.threat_per_sec = info.threat_per_sec + info.oh_info.threat_per_sec;
-        if info.rage_per_sec then
-            info.rage_per_sec = info.rage_per_sec + info.oh_info.rage_per_sec;
+        if info.power_per_sec then
+            info.power_per_sec = info.power_per_sec + info.oh_info.power_per_sec;
         end
     else
         info.oh_info, info.oh_stats = nil, nil;
@@ -3317,6 +3394,8 @@ local function effective_hp_info(info, loadout, effects, eval_flags)
 
     info.player_miss = math_min(1, math_max(0,
         0.05
+        -
+        effects.raw.attacker_melee_hit
         +
         0.0004*skill_diff
     ));

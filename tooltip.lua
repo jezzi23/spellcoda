@@ -258,8 +258,8 @@ local live_spec = {
     effect_per_sec = { value = function(info) return info.effect_per_sec; end, fixed = "%.1f" },
     threat = { value = function(info) return info.threat; end, fixed = "%.1f" },
     threat_per_sec = { value = function(info) return info.threat_per_sec; end, fixed = "%.1f" },
-    rage_per_swing = { value = function(info) return info.rage_per_swing; end, fixed = "%.1f" },
-    rage_per_sec = { value = function(info) return info.rage_per_sec; end, fixed = "%.1f" },
+    power_per_swing = { value = function(info) return info.power_per_swing; end, fixed = "%.1f" },
+    power_per_sec = { value = function(info) return info.power_per_sec; end, fixed = "%.1f" },
     cost = { value = function(_, stats) return stats.cost; end, fixed = "%.1f" },
     extra_power = { value = function(_, stats) return stats.extra_power; end, fixed = "%.0f" },
     effect_per_cost = {
@@ -474,7 +474,17 @@ end)();
 
 local starshards_ramps = sc.utils.client_matches(bit.bnot(sc.client_flags.tbc));
 
-local function format_ramped_ticks(spell, total, base, ticks, tick_time)
+local function format_ramped_ticks(spell, total, base, ticks, tick_time, growth)
+    if growth then
+        local n = math.floor(ticks + 0.5);
+        local tick = total * (growth - 1) / (growth^n - 1);
+        local str = string.format("%.1f", tick);
+        for _ = 2, n do
+            tick = tick * growth;
+            str = str..string.format(" -> %.1f", tick);
+        end
+        return string.format("%s %s %.1fs", str, L["every"], tick_time);
+    end
     local sp_part = total - base;
     if spell.base_id == spids.curse_of_agony then
         local per_step = ticks / 3;
@@ -1483,7 +1493,7 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
                 hit_str = "";
             end
             local ramped = format_ramped_ticks(spell, info.ot_min_noncrit_if_hit1,
-                info.ot_min_noncrit_if_hit_base1, info.ot_ticks1, info.ot_tick_time1);
+                info.ot_min_noncrit_if_hit_base1, info.ot_ticks1, info.ot_tick_time1, stats.tick_growth);
             if ramped then
                 add_line(
                     tooltip,
@@ -1596,7 +1606,7 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
                 if info.ot_min_noncrit_if_hit1 ~= 0 then
                     ramped = format_ramped_ticks(spell, info.ot_min_crit_if_hit1,
                         info.ot_min_noncrit_if_hit_base1 * info.ot_min_crit_if_hit1 / info.ot_min_noncrit_if_hit1,
-                        info.ot_ticks1, info.ot_tick_time1);
+                        info.ot_ticks1, info.ot_tick_time1, stats.tick_growth);
                 end
                 if ramped then
                     add_line(
@@ -1702,7 +1712,7 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
         local extra_info_st = "";
         local extra_info_multi = "";
 
-        if info.expected_direct ~= 0 and info.expected_ot ~= 0 then
+        if info.expected_direct > 0 and info.expected_ot > 0 then
             local direct_ratio = info.expected_direct / (info.expected_direct + info.expected_ot);
             extra_info_multi = extra_info_multi ..
                 string.format("%.1f%% %s | %.1f%% %s",
@@ -1820,17 +1830,19 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
         end
     end
     local tooltip_cost = spell_cost(spell_id);
-    local rage_generated = info.rage_per_swing and (sc.class == sc.classes.warrior or loadout.shapeshift == 1);
-    if rage_generated then
+    local energy_generated = info.power_per_swing and sc.class == sc.classes.rogue;
+    local power_generated = info.power_per_swing and
+        (energy_generated or sc.class == sc.classes.warrior or loadout.shapeshift == 1);
+    if power_generated then
         if config.settings.tooltip_display_avg_cost then
             local oh = "";
             if info.oh_info then
-                oh = string.format(" | %.1f", info.oh_info.rage_per_swing);
+                oh = string.format(" | %.1f", info.oh_info.power_per_swing);
             end
             add_live_line(
                 tooltip,
-                L["Expected rage generated"]..":",
-                { live_spec.rage_per_swing, oh },
+                ((energy_generated and L["Expected energy generated"]) or L["Expected rage generated"])..":",
+                { live_spec.power_per_swing, oh },
                 effect_color("cost")
             );
         end
@@ -1892,11 +1904,11 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
             effect_color("cost_per_sec")
         );
     end
-    if config.settings.tooltip_display_cost_per_sec and rage_generated and stats.cast_time ~= 0 then
+    if config.settings.tooltip_display_cost_per_sec and power_generated and stats.cast_time ~= 0 then
         add_live_line(
             tooltip,
-            L["Rage"] .. " " .. L["per sec"] .. ":",
-            { "+ ", live_spec.rage_per_sec, " " .. L["in"] },
+            ((energy_generated and L["Energy"]) or L["Rage"]) .. " " .. L["per sec"] .. ":",
+            { "+ ", live_spec.power_per_sec, " " .. L["in"] },
             effect_color("cost_per_sec")
         );
     end
@@ -2205,7 +2217,7 @@ local function append_tooltip_only_threat(tooltip, info, stats, spell, spell_id,
                     L["Hit"],
                     100 * stats.extra_hit,
                     100 * stats.miss,
-                    L["Hit"]
+                    L["Miss"]
                 ),
                 effect_color("avoidance_info")
             );

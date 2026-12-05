@@ -271,7 +271,6 @@ local effects_additive = {
         "target_res",
         "target_res_flat",
         "pierce_flat",
-        "threat",
         "cost_mod",
         "cost_mod_flat",
         "res_flat",
@@ -368,6 +367,8 @@ local effects_additive = {
         "rap_mod_forced",
         "sd_of_ap_pct",
         "sd_of_ap_pct_forced",
+        "hp_of_ap_pct",
+        "hp_of_ap_pct_forced",
         "phys_hit",
         "phys_crit",
         "phys_crit_forced",
@@ -385,6 +386,7 @@ local effects_additive = {
         "parry",
         "can_block",
         "attacker_melee_crit",
+        "attacker_melee_hit",
         "expertise",
 
         "wpn_subclass_mh",
@@ -416,6 +418,7 @@ local effects_multiplicative = {
     by_school = {
         "vuln_mod",
         "dmg_mod",
+        "threat",
     },
     ability = {
         "vuln_mod",
@@ -427,6 +430,7 @@ local effects_multiplicative = {
     wpn_subclass = {
         "phys_mod",
         "spell_mod", -- Wand mods apply this
+        "threat",
     },
     creature = {
         "dmg_mod",
@@ -1066,6 +1070,9 @@ local function effects_finalize_forced(loadout, effects)
     for i = 1, 7 do
         effects.by_school.sp_dmg_flat[i] = effects.by_school.sp_dmg_flat[i] + sd_from_ap;
     end
+    effects.raw.healing_power_flat = effects.raw.healing_power_flat +
+        (effects.raw.hp_of_ap_pct + effects.raw.hp_of_ap_pct_forced) * effects.raw.ap_flat +
+        effects.raw.hp_of_ap_pct_forced * loadout.ap;
 
     effects.raw.rap_flat =
         (1.0 + effects.raw.rap_mod + effects.raw.rap_mod_forced) * (added_rap + effects.raw.rap_flat)
@@ -1522,6 +1529,8 @@ local function apply_effect(effects, spid, auras, forced, stacks, undo, player_o
             -- skip
         elseif bit.band(aura[flags_idx], sc.aura_flags.requires_pet) ~= 0 and effects_pet_family == 0 then
             -- skip
+        elseif bit.band(aura[flags_idx], sc.aura_flags.requires_no_pet) ~= 0 and effects_pet_family ~= 0 then
+            -- skip
         else
             local add;
             local mul;
@@ -1608,9 +1617,10 @@ local function apply_effect(effects, spid, auras, forced, stacks, undo, player_o
     end
 end
 
-local function apply_proc(effects, proc_id, from, undo)
+local function apply_proc(effects, proc_id, from, undo, count)
     local counts = effects.procs[from];
-    counts[proc_id] = (counts[proc_id] or 0) + ((undo and -1) or 1);
+    count = count or 1;
+    counts[proc_id] = (counts[proc_id] or 0) + ((undo and -count) or count);
 end
 
 local function apply_procs(effects, proc_ids, from, undo)
@@ -2050,15 +2060,17 @@ local function update_loadout_and_effects_diffed_from_ui()
     -- Manual stat changes
     effects_add_manual_diff(loadout, diffed, stats_diff_last);
 
+    -- Talents, buffs are reapplied since talents can change their points
+    if talents_cfg.use_custom and talents_cfg.custom_code ~= loadout.talents.code then
+        sc.buffs.apply_buffs(loadout, diffed, true, true);
+        sc.talents.apply_talents(loadout, diffed, loadout.talents.code, true, true);
+        sc.talents.apply_talents(loadout, diffed, talents_cfg.custom_code, true, false);
+        sc.buffs.apply_buffs(loadout, diffed, true, false);
+    end
+
     -- Buffs
     if buffs_cfg.use_custom then
         sc.buffs.apply_fake_buffs(loadout, diffed, buffs_cfg);
-    end
-
-    -- Talents
-    if talents_cfg.use_custom then
-        sc.talents.apply_talents(loadout, diffed, loadout.talents.code, true, true);
-        sc.talents.apply_talents(loadout, diffed, talents_cfg.custom_code, true, false);
     end
 
     if plan_weapon_change and loadout.lvl ~= sc.max_lvl and config.settings.tooltip_item_leveling_skill_normalize then

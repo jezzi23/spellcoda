@@ -490,6 +490,9 @@ local function init(ratings)
     scalar({"def.defense"}, L["Chance to be critically hit"], function(s)
         return s.effects.raw.attacker_melee_crit;
     end, true);
+    scalar({"def.defense"}, L["Chance to be hit"], function(s)
+        return s.effects.raw.attacker_melee_hit;
+    end, true);
     scalar({"melee.pen", "ranged.pen"}, L["Armor penetration"], function(s)
         return -s.effects.by_school.target_res_flat[schools.physical];
     end);
@@ -529,11 +532,11 @@ local function init(ratings)
         return s.effects.by_school.cost_mod_flat[i];
     end);
     scalar({"melee.threat", "ranged.threat"}, L["Physical threat"], function(s)
-        return s.effects.by_school.threat[schools.physical];
-    end, true);
+        return s.effects.mul.by_school.threat[schools.physical];
+    end, true, true);
     indexed({"spell.threat", "heal.threat"}, L["Spell threat"], school_name(L["spell threat"]), 2, 7, function(s, i)
-        return s.effects.by_school.threat[i];
-    end, true);
+        return s.effects.mul.by_school.threat[i];
+    end, true, true);
 
     local function raw(cells, field, name, perc, mul)
         scalar(cells, name, function(s)
@@ -560,6 +563,7 @@ local function init(ratings)
     for lname, subclass in pairs(sc.wpn_skill_lname_to_subclass) do
         wpn_names[subclass] = lname;
     end
+    wpn_names[sc.shield_as_wpn_subclass_hack] = L["Shields"];
     local creature_names = {};
     for lname, id in pairs(sc.creature_lname_to_id) do
         creature_names[id - 1] = lname;
@@ -570,7 +574,7 @@ local function init(ratings)
             if names[b] then
                 if bit.band(mask, bit.lshift(1, b)) ~= 0 then
                     list[#list + 1] = names[b];
-                else
+                elseif b ~= sc.shield_as_wpn_subclass_hack then
                     all = false;
                 end
             end
@@ -601,6 +605,7 @@ local function init(ratings)
         { "skill_flat",         L["Weapon skill with %s"],      "weapon" },
         { "phys_mod",           L["Damage with %s"],            "dmg",      true, true },
         { "spell_mod",          L["Magic damage with %s"],      "dmg",      true, true },
+        { "threat",             L["Threat with %s"],            "threat",   true, true },
     }) do
         local melee_cell, ranged_cell = "melee."..v[3], "ranged."..v[3];
         per_mask(v[2], wpn_names, L["all weapons"],

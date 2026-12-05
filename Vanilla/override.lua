@@ -112,6 +112,8 @@ if sc.class == sc.classes.mage then
                 table.insert(sc.hostile_buffs[id], freeze_detection_aura);
             end
         end
+        sc.hostile_buffs[12494] = sc.hostile_buffs[12494] or {}; -- frostbite
+        table.insert(sc.hostile_buffs[12494], freeze_detection_aura);
         -- add fingers of frost as well
         if not sc.class_buffs[lookups.fingers_of_frost] then
             sc.class_buffs[lookups.fingers_of_frost] = {};
@@ -281,6 +283,10 @@ elseif sc.class == sc.classes.shaman then
 
     lookups.averaged_procs = {
         16246, -- clearcast
+    };
+
+    sc.friendly_buffs[lookups.healing_way] = {
+        {"ability", "vuln_mod", 0.01*sc.dummies[lookups.healing_way][1][1], {spids.healing_wave}, sc.aura_flags.mul, -1},
     };
 
     -- THREAT
@@ -455,6 +461,9 @@ elseif sc.class == sc.classes.warrior then
         { spids.hamstring, {61, 101, 141} },
     });
 elseif sc.class == sc.classes.hunter then
-
+    -- lone wolf
+    for _, aura in ipairs(sc.enchant_effects[415370]) do
+        aura[sc.aura_idx_flags] = bit.bor(aura[sc.aura_idx_flags], sc.aura_flags.requires_no_pet);
+    end
 end
 

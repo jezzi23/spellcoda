@@ -17,6 +17,7 @@ local auto_attack_spell_id                          = sc.auto_attack_spell_id;
 
 local spell_lname                                   = sc.utils.spell_lname;
 local dummy_value                                   = sc.utils.dummy_value;
+local talent_dummy_value                            = sc.utils.talent_dummy_value;
 
 local num_set_pieces                                = sc.equipment.num_set_pieces;
 
@@ -36,6 +37,7 @@ mechanics.gcd = 1.5;
 mechanics.gcd_min = 1.0;
 mechanics.haste_reduces_gcd = true;
 mechanics.gcd_uses_cast_haste = false;
+mechanics.deep_wounds_sheet_damage = true;
 
 local class_stats_spell = (function()
     if class == classes.warrior then
@@ -72,12 +74,26 @@ local class_stats_spell = (function()
         end
     elseif class == classes.hunter then
         return function(anycomp, bid, stats, spell, loadout, effects)
+            local pts = talent_pts(effects, talent_idx.thrill_of_the_hunt);
+            if pts ~= 0 and spell.direct and bit.band(spell.flags, spell_flags.requires_ranged_slot) ~= 0 then
+                stats.resource_refund_mul_crit = stats.resource_refund_mul_crit +
+                    0.01 * talent_dummy_value("thrill_of_the_hunt", 0, pts) * 0.4 * stats.original_base_cost;
+            end
         end
     elseif class == classes.rogue then
         return function(anycomp, bid, stats, spell, loadout, effects)
             if bid == spids.mutilate and effects.raw.class_misc ~= 0 then
                 -- class_misc has non zero if poison is active
                 stats.target_vuln_mod_mul = stats.target_vuln_mod_mul * 1.5;
+            end
+            local quick_recovery = talent_pts(effects, talent_idx.quick_recovery);
+            if quick_recovery ~= 0 and
+                bit.band(spell.flags, bit.bor(spell_flags.finishing_move_dmg, spell_flags.finishing_move_dur)) ~= 0 then
+                stats.refunded_on_fail = 0.01 * talent_dummy_value("quick_recovery", 0, quick_recovery);
+            end
+            if talent_pts(effects, talent_idx.dirty_deeds) ~= 0 and loadout.enemy_hp_perc <= 0.35 then
+                stats.target_vuln_mod_mul =
+                    stats.target_vuln_mod_mul * (effects.mul.ability.thp_based_vuln_mod[bid] or 1.0);
             end
         end
     elseif class == classes.priest then
@@ -123,11 +139,20 @@ local class_stats_spell = (function()
             -- shatter against frozen targets, class_misc tracks freeze effects
             if bit.band(spell.flags, bit.bor(spell_flags.heal, spell_flags.absorb)) == 0 and
                 effects.raw.class_misc > 0 then
+                if bid == spids.ice_lance then
+                    stats.target_vuln_mod_mul = stats.target_vuln_mod_mul * 3;
+                end
                 stats.extra_crit = talent_pts(effects, talent_idx.shatter) * 0.1;
             end
         end
     elseif class == classes.warlock then
         return function(anycomp, bid, stats, spell, loadout, effects)
+            local pts = talent_pts(effects, talent_idx.soul_siphon);
+            if pts ~= 0 and bid == spids.drain_life then
+                local drained = math.min(talent_dummy_value("soul_siphon", 1, pts),
+                                         talent_dummy_value("soul_siphon", 0, pts) * (1 + effects.raw.class_misc));
+                stats.target_vuln_mod_mul = stats.target_vuln_mod_mul * (1 + 0.01 * drained);
+            end
         end
     elseif class == classes.druid then
         return function(anycomp, bid, stats, spell, loadout, effects)
@@ -249,7 +274,26 @@ local function changing_reads(spell, effects)
     if class == classes.mage and talent_pts(effects, talent_idx.molten_fury) ~= 0 then
         return sc.loadouts.loadout_changes.enemy_hp;
     end
+    if class == classes.rogue and talent_pts(effects, talent_idx.dirty_deeds) ~= 0 then
+        return sc.loadouts.loadout_changes.enemy_hp;
+    end
     return 0;
+end
+
+local client_dodge_reduction;
+if class == classes.warrior then
+    client_dodge_reduction = function(spell, effects)
+        return -0.01 * talent_dummy_value("weapon_mastery", 0, talent_pts(effects, talent_idx.weapon_mastery));
+    end
+elseif class == classes.rogue then
+    local finishing_move_flags = bit.bor(spell_flags.finishing_move_dmg, spell_flags.finishing_move_dur);
+    client_dodge_reduction = function(spell, effects)
+        if bit.band(spell.flags, finishing_move_flags) ~= 0 and
+            talent_pts(effects, talent_idx.surprise_attacks) ~= 0 then
+            return 1.0;
+        end
+        return 0.0;
+    end
 end
 
 -- rage from dealing damage, 3.75 d / c + 1.75 x weapon speed (off hand 0.875, x2 on crits), patch 2.0.10,
@@ -264,8 +308,14 @@ local function white_swing_rage(stats, dmg, wpn_speed, oh, loadout, effects)
     if stats.hit > 0 then
         dmg = dmg + avoided * dmg / stats.hit;
     end
-    return 3.75 * dmg / (0.0091107836 * lvl * lvl + 3.225598133 * lvl + 4.2652911)
+    local rage = 3.75 * dmg / (0.0091107836 * lvl * lvl + 3.225598133 * lvl + 4.2652911)
         + hit_factor * wpn_speed * (stats.hit + stats.crit + avoided);
+    if class == classes.warrior then
+        rage = rage * (1.0 + 0.01 * talent_dummy_value("endless_rage", 0, talent_pts(effects, talent_idx.endless_rage)));
+        rage = rage + stats.hit * 3 * talent_pts(effects, talent_idx.unbridled_wrath) * wpn_speed / 60 *
+            0.1 * dummy_value(12964, 0);
+    end
+    return rage;
 end
 
 --------------------------------------------------------------------------------
@@ -276,6 +326,7 @@ mechanics.stats_glance                      = stats_glance;
 mechanics.caster_coef_multiplier            = caster_coef_multiplier;
 mechanics.client_changing_reads             = changing_reads;
 mechanics.client_white_swing_rage           = white_swing_rage;
+mechanics.client_dodge_reduction            = client_dodge_reduction;
 
 sc.mechanics = mechanics;
 

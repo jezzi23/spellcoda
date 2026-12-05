@@ -34,6 +34,8 @@ mechanics.gcd = 1.5;
 mechanics.gcd_min = 1.5;
 mechanics.haste_reduces_gcd = true;
 mechanics.gcd_uses_cast_haste = false;
+mechanics.deep_wounds_sheet_damage = true;
+mechanics.ignite_double_dips = true;
 
 
 local class_stats_spell = (function()
@@ -205,6 +207,9 @@ local class_stats_spell = (function()
 
                 -- shatter against frozen targets, class_misc tracks freeze effects
                 if effects.raw.class_misc > 0 then
+                    if bid == spids.ice_lance then
+                        stats.target_vuln_mod_mul = stats.target_vuln_mod_mul * 0.01 * dummy_value(400640, 1);
+                    end
                     stats.extra_crit = talent_pts(effects, talent_idx.shatter) * 0.1;
                 end
             end
@@ -391,7 +396,11 @@ local function white_swing_rage(stats, dmg, wpn_speed, oh, loadout, effects)
         -- unconfirmed, dodged and parried swings give 75% of a hit's rage (WarriorSim, ClassicSim)
         dmg = dmg + 0.75 * (stats.dodge + stats.parry) * dmg / stats.hit;
     end
-    return 7.5 * dmg / (0.0091107836 * lvl * lvl + 3.225598133 * lvl + 4.2652911);
+    local rage = 7.5 * dmg / (0.0091107836 * lvl * lvl + 3.225598133 * lvl + 4.2652911);
+    if class == classes.warrior then
+        rage = rage + stats.hit * 0.08 * talent_pts(effects, talent_idx.unbridled_wrath) * 0.1 * dummy_value(12964, 0);
+    end
+    return rage;
 end
 
 --------------------------------------------------------------------------------

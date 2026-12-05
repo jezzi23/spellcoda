@@ -16,6 +16,8 @@ local auto_attack_spell_id                          = sc.auto_attack_spell_id;
 
 local spell_lname                                   = sc.utils.spell_lname;
 local dummy_value                                   = sc.utils.dummy_value;
+local talent_dummy_value                            = sc.utils.talent_dummy_value;
+local class_misc_count                              = sc.utils.class_misc_count;
 
 local num_set_pieces                                = sc.equipment.num_set_pieces;
 local has_enchant                                   = sc.equipment.has_enchant;
@@ -36,10 +38,20 @@ mechanics.gcd_min = 1.0;
 mechanics.haste_reduces_gcd = true;
 mechanics.gcd_uses_cast_haste = true;
 
+local function unbridled_wrath_rage(effects)
+    return 0.01 * talent_dummy_value("unbridled_wrath", 0, talent_pts(effects, talent_idx.unbridled_wrath)) *
+        0.1 * dummy_value(12964, 0);
+end
 
 local class_stats_spell = (function()
     if class == classes.warrior then
         return function(anycomp, bid, stats, spell, loadout, effects)
+            local direct = spell.direct;
+            if spell.power_type == powers.rage and direct and direct.school1 == schools.physical and
+                bit.band(direct.flags, comp_flags.no_attack) == 0 and
+                bit.band(spell.flags, spell_flags.requires_ranged_slot) == 0 then
+                stats.resource_refund_mul_hit = stats.resource_refund_mul_hit + unbridled_wrath_rage(effects);
+            end
         end
     elseif class == classes.paladin then
         return function(anycomp, bid, stats, spell, loadout, effects)
@@ -48,6 +60,11 @@ local class_stats_spell = (function()
                 local pts = talent_pts(effects, talent_idx.illumination);
                 if pts ~= 0 then
                     stats.resource_refund_mul_crit = stats.resource_refund_mul_crit + pts * 0.2 * 0.5 * stats.original_base_cost;
+                end
+                pts = talent_pts(effects, talent_idx.boundless_light);
+                if pts ~= 0 and bid == spids.holy_shock and
+                    not get_buff(loadout, loadout.friendly_towards, spids.oath_of_light, false, true) then
+                    stats.extra_crit = stats.extra_crit + 0.01 * dummy_value(lookups.boundless_light, 0, pts);
                 end
             end
         end
@@ -69,6 +86,13 @@ local class_stats_spell = (function()
             end
         end
     elseif class == classes.priest then
+        local renewed_hope_heals = {
+            [spids.flash_heal] = true,
+            [spids.lesser_heal] = true,
+            [spids.heal] = true,
+            [spids.greater_heal] = true,
+            [spids.penance] = true,
+        };
         return function(anycomp, bid, stats, spell, loadout, effects)
             if bit.band(spell_flags.heal, spell.flags) ~= 0 then
                 local pts = talent_pts(effects, talent_idx.divine_aegis);
@@ -90,6 +114,29 @@ local class_stats_spell = (function()
                             aegis
                         );
                     end
+                end
+                pts = talent_pts(effects, talent_idx.renewed_hope);
+                if pts ~= 0 and renewed_hope_heals[bid] and get_buff(loadout, loadout.friendly_towards, lookups.weakened_soul) then
+                    stats.extra_crit = stats.extra_crit + 0.01 * dummy_value(lookups.renewed_hope, 0, pts);
+                end
+            elseif bid == spids.smite or bid == spids.penance then
+                local pts = talent_pts(effects, talent_idx.power_in_light);
+                if pts ~= 0 and effects.raw.class_misc > 0 then
+                    stats.target_vuln_mod_mul =
+                        stats.target_vuln_mod_mul * (1 + 0.01 * dummy_value(lookups.power_in_light, 0, pts));
+                end
+            elseif bid == spids.shadow_word_death then
+                local pts = talent_pts(effects, talent_idx.early_demise);
+                if pts ~= 0 and loadout.enemy_hp_perc <= 0.01 * dummy_value(lookups.early_demise, 1) then
+                    stats.extra_crit = stats.extra_crit + 0.01 * dummy_value(lookups.early_demise, 0, pts);
+                end
+            elseif bid == spids.mind_flay then
+                local pts = talent_pts(effects, talent_idx.improved_mind_flay);
+                if pts ~= 0 then
+                    local growth = 1 + 0.01 * dummy_value(lookups.improved_mind_flay, 0, pts);
+                    local ticks = math.floor(spell.periodic.dur / spell.periodic.tick_time + 0.5);
+                    stats.effect_mod_ot = stats.effect_mod_ot * (growth^ticks - 1) / ((growth - 1) * ticks);
+                    stats.tick_growth = growth;
                 end
             end
         end
@@ -155,11 +202,21 @@ local class_stats_spell = (function()
                         0.01*dummy_value(spids.arcane_wrath, 1) * (loadout.resources_max[powers.mana] + effects.raw.mana);
                 end
 
+                local fire_power_pts = talent_pts(effects, talent_idx.fire_power);
+                if fire_power_pts ~= 0 and (anycomp.school1 == schools.fire or anycomp.school2 == schools.fire) then
+                    stats.spell_dmg_mod_mul = stats.spell_dmg_mod_mul *
+                        (1 + 0.01 * dummy_value(lookups.fire_power, 0, fire_power_pts) *
+                         math.min(4, class_misc_count(effects, 1)));
+                end
+
                 -- shatter against frozen targets, class_misc tracks freeze effects, crit per rank from a curve
-                if effects.raw.class_misc > 0 then
+                if class_misc_count(effects, 0) > 0 then
                     local pts = talent_pts(effects, talent_idx.shatter);
                     if pts > 0 then
                         stats.extra_crit = 0.01*dummy_value(lookups.shatter, 0, pts);
+                    end
+                    if bid == spids.ice_lance then
+                        stats.target_vuln_mod_mul = stats.target_vuln_mod_mul * (1 + 0.01 * dummy_value(400640, 1));
                     end
                 end
             end
@@ -170,6 +227,13 @@ local class_stats_spell = (function()
         local imp_family, succubus_family = 23, 17;
         local brand_flags = bit.bor(effect_flags.optimistic, effect_flags.no_threat, effect_flags.scales_with_hit);
         return function(anycomp, bid, stats, spell, loadout, effects)
+            if bid == spids.drain_life or bid == spids.drain_soul or bid == spids.wrack then
+                local pts = talent_pts(effects, talent_idx.soul_siphon);
+                if pts ~= 0 then
+                    stats.target_vuln_mod_mul = stats.target_vuln_mod_mul *
+                        (1 + 0.01 * dummy_value(lookups.soul_siphon, 0, pts) * math.min(3, effects.raw.class_misc));
+                end
+            end
             if bid ~= spids.searing_pain or loadout.pet_family == 0 then
                 return;
             end
@@ -236,6 +300,14 @@ local class_stats_spell = (function()
                             0.01*dummy_value(lookups.taq_druid_restoration_4p, 0));
                 end
             else
+                local pts = talent_pts(effects, talent_idx.rend_and_tear);
+                if pts ~= 0 and anycomp.school1 == schools.physical and bid ~= sc.auto_attack_spell_id then
+                    local mul = 1 + 0.01 * dummy_value(lookups.rend_and_tear, 0, pts);
+                    if class_misc_count(effects, 1) > 0 then
+                        stats.effect_mod = stats.effect_mod * mul;
+                    end
+                    stats.effect_mod_ot = stats.effect_mod_ot * mul;
+                end
                 if num_set_pieces(effects, 1838) >= 4 and
                     (bid == spids.shred or bid == spids.ferocious_bite or bid == spids.mangle or bid == spids.mangle_2 or bid == spids.mangle_3) then
                         add_extra_effect(
@@ -352,6 +424,10 @@ end
 
 -- loadout_changes bits the mechanics in this file read for a spell
 local function changing_reads(spell, effects)
+    if class == classes.priest and spell.base_id == spids.shadow_word_death and
+        talent_pts(effects, talent_idx.early_demise) ~= 0 then
+        return sc.loadouts.loadout_changes.enemy_hp;
+    end
     return 0;
 end
 
@@ -496,7 +572,15 @@ local function white_swing_rage(stats, dmg, wpn_speed, oh, loadout, effects)
     elseif loadout.shapeshift_feral_skill == 0 and sc.two_handed_wep_subclasses[effects.raw.wpn_subclass_mh] then
         rate = 4.5;
     end
-    return rate * wpn_speed * (stats.hit + stats.crit);
+    local rage = rate * wpn_speed * (stats.hit + stats.crit);
+    if class == classes.warrior then
+        if oh then
+            rage = rage * (1.0 + 0.01 * talent_dummy_value("dual_wield_specialization", 1,
+                                                           talent_pts(effects, talent_idx.dual_wield_specialization)));
+        end
+        rage = rage + stats.hit * unbridled_wrath_rage(effects);
+    end
+    return rage;
 end
 
 --------------------------------------------------------------------------------

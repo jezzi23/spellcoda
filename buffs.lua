@@ -72,7 +72,7 @@ for k, _ in pairs(sc.temp_enchant_spells) do
     end
 end
 for k, _ in pairs(sc.hostile_buffs) do
-    if not unique_target_buffs[k] then
+    if not unique_target_buffs[k] and not (sc.unlisted_buffs and sc.unlisted_buffs[k]) then
         unique_target_buffs[k] = {
             id = k,
             lname = C_Spell.GetSpellName(k),

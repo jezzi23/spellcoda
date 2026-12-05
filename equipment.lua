@@ -775,7 +775,7 @@ local function apply_items_cmp(loadout, effects, new_items, old_items,
 
     cmp_tally = cmp_tally_buffer;
 
-    local shapeshift = sc.class == sc.classes.druid and effects.raw.class_misc ~= 0;
+    local shapeshift = sc.class == sc.classes.druid and sc.utils.class_misc_count(effects, 0) ~= 0;
 
     for slot, new_info in pairs(new_items) do
 

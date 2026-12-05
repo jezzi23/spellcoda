@@ -16,7 +16,6 @@ local talent_ranks                  = sc.talent_ranks;
 local talent_idx                    = sc.talent_idx;
 local lookups                       = sc.lookups;
 
-local spell_coef_lvl_adjusted       = sc.utils.spell_coef_lvl_adjusted;
 local add_threat_flat_by_rank       = sc.utils.add_threat_flat_by_rank;
 local add_threat_mod_all_ranks      = sc.utils.add_threat_mod_all_ranks;
 ---------------------------------------------------------------------------------------------------
@@ -94,7 +93,7 @@ end
 
 if sc.class == sc.classes.mage then
     for _, v in pairs(rank_seqs[spids.ice_lance]) do
-        spells[v].direct.coef = spell_coef_lvl_adjusted(0.429, spells[v].lvl_req);
+        spells[v].direct.coef = 0.115;
     end
 
     lookups.averaged_procs = {
@@ -116,10 +115,28 @@ if sc.class == sc.classes.mage then
                 table.insert(sc.hostile_buffs[id], freeze_detection_aura);
             end
         end
+        sc.hostile_buffs[12494] = sc.hostile_buffs[12494] or {}; -- frostbite
+        table.insert(sc.hostile_buffs[12494], freeze_detection_aura);
         if not sc.class_buffs[lookups.fingers_of_frost] then
             sc.class_buffs[lookups.fingers_of_frost] = {};
         end
         table.insert(sc.class_buffs[lookups.fingers_of_frost], freeze_detection_aura);
+    end
+
+    do
+        -- for fire power
+        local flags = bit.bor(sc.aura_flags.requires_ownership, sc.aura_flags.stacks_as_charges);
+        local fire_aura = {"raw", "class_misc", sc.utils.class_misc_one(1), nil, flags, -1};
+        local ids = {412538, 22959}; -- ignite, fire vulnerability
+        for _, v in ipairs({"fireball", "pyroblast"}) do
+            for _, id in ipairs(rank_seqs[spids[v]]) do
+                table.insert(ids, id);
+            end
+        end
+        for _, id in ipairs(ids) do
+            sc.hostile_buffs[id] = sc.hostile_buffs[id] or {};
+            table.insert(sc.hostile_buffs[id], fire_aura);
+        end
     end
 
     -- THREAT
@@ -200,6 +217,19 @@ elseif sc.class == sc.classes.druid then
     end
 
     do
+        -- for rend and tear
+        local bleed_aura = {"raw", "class_misc", sc.utils.class_misc_one(1), nil, sc.aura_flags.stacks_as_charges, -1};
+        sc.unlisted_buffs = {};
+        for _, id in ipairs(sc.bleeds) do
+            if not sc.hostile_buffs[id] then
+                sc.hostile_buffs[id] = {};
+                sc.unlisted_buffs[id] = not spells[id];
+            end
+            table.insert(sc.hostile_buffs[id], bleed_aura);
+        end
+    end
+
+    do
         -- use class_misc to track forms required for special feral attack power effects
         for _, v in ipairs({
             {spids.moonkin_form,    5}, -- shapeshift idx 5
@@ -243,6 +273,17 @@ elseif sc.class == sc.classes.priest then
     add_threat_mod_all_ranks({
         {spids.mind_blast, 1.0}
     });
+
+    -- for power in light
+    local afflicted_aura = {"raw", "class_misc", 1, nil, sc.aura_flags.requires_ownership, -1};
+    for _, v in ipairs({"holy_fire", "shadow_word_pain"}) do
+        for _, id in ipairs(rank_seqs[spids[v]]) do
+            sc.hostile_buffs[id] = sc.hostile_buffs[id] or {};
+            table.insert(sc.hostile_buffs[id], afflicted_aura);
+        end
+    end
+    sc.friendly_buffs[lookups.weakened_soul] = sc.friendly_buffs[lookups.weakened_soul] or {};
+
     for _, v in pairs(rank_seqs[spids.holy_nova]) do
         spells[v].flags = bit.bor(spells[v].flags, spell_flags.no_threat);
         spells[v].healing_version.flags = bit.bor(spells[v].healing_version.flags, spell_flags.no_threat);
@@ -270,8 +311,19 @@ elseif sc.class == sc.classes.warlock then
         {spids.searing_pain, 1.0}
     });
 
-elseif sc.class == sc.classes.rogue then
+    sc.talent_effects[lookups.improved_life_tap] = {
+        {"ability", "effect_mod", 0.0, {spids.life_tap}, 0, -1, 0.01, sc.dummies[lookups.improved_life_tap][1][4]},
+    };
 
+    local siphon_aura = {"raw", "class_misc", 1, nil, sc.aura_flags.requires_ownership, -1};
+    for _, v in ipairs({"corruption", "siphon_life", "bane_of_agony"}) do
+        for _, id in ipairs(rank_seqs[spids[v]]) do
+            sc.hostile_buffs[id] = sc.hostile_buffs[id] or {};
+            table.insert(sc.hostile_buffs[id], siphon_aura);
+        end
+    end
+
+elseif sc.class == sc.classes.rogue then
     -- rogue has a few spells with AP coef not found in game client
     for _, v in pairs(rank_seqs[spids.rupture]) do
         spells[v].periodic.coef_ap_by_cp = {0.01, 0.02, 0.03, 0.03, 0.03}; -- scuffed scaling
@@ -294,6 +346,8 @@ elseif sc.class == sc.classes.rogue then
 
 
 elseif sc.class == sc.classes.paladin then
+
+    sc.friendly_buffs[spids.oath_of_light] = sc.friendly_buffs[spids.oath_of_light] or {};
 
     if spids.shield_of_righteousness and spells[spids.shield_of_righteousness] then
         spells[spids.shield_of_righteousness].direct.coef = 2.2; -- unconfirmed
@@ -379,5 +433,9 @@ elseif sc.class == sc.classes.hunter then
         {"by_school", "dmg_mod", 0.0, {1, 2, 3, 4, 5, 6, 7}, flags, -1, 0.01, curve},
         {"raw", "phys_mod", 0.0, nil, flags, -1, 0.01, curve},
     };
+    -- lone wolf
+    for _, aura in ipairs(sc.talent_effects[415370]) do
+        aura[sc.aura_idx_flags] = bit.bor(aura[sc.aura_idx_flags], sc.aura_flags.requires_no_pet);
+    end
 end
 
