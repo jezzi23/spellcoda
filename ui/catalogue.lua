@@ -91,6 +91,9 @@ local function spell_known(id)
                 known = known or IsPlayerSpell(summon);
             end
         end
+        if not known and spells[id].learned_with and spells[id].requires then
+            known = C_Spell.GetOverrideSpell(spells[id].requires[1]) == id;
+        end
         if not known then
             -- deal with spells that you unlearn when you have a higher rank
             local highest = cached_highest_learned_rank(spells[id].base_id);
@@ -208,12 +211,13 @@ end
 -- true: a talent point, id: a talent or rank, list: one of these spells, false: nothing missing
 local function missing_requirement(spell)
     if spell.learned_with then
+        local learned = false;
         for _, skill in ipairs(spell.learned_with) do
-            if IsPlayerSpell(skill) then
-                return false;
-            end
+            learned = learned or IsPlayerSpell(skill);
         end
-        return spell.learned_with;
+        if not learned then
+            return spell.learned_with;
+        end
     end
     if spell.requires then
         local known = false;
@@ -223,6 +227,9 @@ local function missing_requirement(spell)
         if not known then
             return spell.requires;
         end
+    end
+    if spell.learned_with then
+        return false;
     end
     if spell.rank < 2 then
         return bit.band(spell.flags, spell_flags.talent) ~= 0;
