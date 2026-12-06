@@ -528,6 +528,62 @@ local function stats_res(comp, spell, loadout, effects, terms)
     return target_resi, target_avg_mitigated;
 end
 
+-- gap: the target's defense above the attack skill
+local avoid_parts = {};
+function avoid_parts.miss(loadout, gap)
+    local miss;
+    if gap >= 11 then
+        miss = 0.05
+            +
+            gap * 0.002
+            +
+            (gap - 10) * 0.002
+
+    else
+        miss = 0.05 + gap * 0.001;
+    end
+    if bit_band(loadout.flags, loadout_flags.target_pvp) ~= 0 then
+        miss = 0.05 + gap * 0.04;
+    elseif loadout.target_lvl < 10 then
+        miss = miss * loadout.target_lvl * 0.1;
+    end
+    return miss;
+end
+function avoid_parts.dual_wield(bid, effects)
+    if effects.raw.wpn_delay_oh > 0 and bid == auto_attack_spell_id then
+        return 0.19;
+    end
+    return 0.0;
+end
+function avoid_parts.dodge(loadout, gap)
+    if bit_band(loadout.flags, loadout_flags.target_pvp) ~= 0 then
+        return gap * 0.0004;
+    end
+    return 0.05 + gap * 0.001;
+end
+function avoid_parts.parry(loadout)
+    local parry = 0.05;
+    local lvl_diff = loadout.target_lvl - loadout.lvl;
+    if lvl_diff >= 3 then
+        parry = 0.14;
+    elseif lvl_diff >= 1 and lvl_diff <= 2 then
+        parry = parry + lvl_diff*0.01;
+    end
+    return parry;
+end
+function avoid_parts.expertise(comp, loadout, effects)
+    local expertise = loadout.expertise_mh;
+    if bit_band(comp.flags, comp_flags.applies_mh) == 0 and bit_band(comp.flags, comp_flags.applies_oh) ~= 0 then
+        expertise = loadout.expertise_oh;
+    end
+    return math_max(0,
+        expertise
+        +
+        effects.raw.expertise
+        +
+        0.0025*effects.raw.expertise_rating_flat/(loadout.cr_scaling * cr_weights[CR_EXPERTISE]));
+end
+
 local function stats_hit(res_mitigation, attack_skill, attack_subclass, bid, comp, spell, loadout, effects)
 
     if bit_band(spell.flags, heal_or_absorb_flags) ~= 0 then
@@ -557,25 +613,8 @@ local function stats_hit(res_mitigation, attack_skill, attack_subclass, bid, com
                     (loadout.cr_scaling * cr_weights[CR_HIT_MELEE]);
         end
 
-        local miss;
-        if loadout.target_defense - attack_skill >= 11 then
-            miss = 0.05
-                +
-                (loadout.target_defense - attack_skill) * 0.002
-                +
-                (loadout.target_defense - attack_skill - 10) * 0.002
-
-        else
-            miss = 0.05 + (loadout.target_defense - attack_skill) * 0.001;
-        end
-        if bit_band(loadout.flags, loadout_flags.target_pvp) ~= 0 then
-            miss = 0.05 + (loadout.target_defense - attack_skill) * 0.04;
-        elseif loadout.target_lvl < 10 then
-            miss = miss * loadout.target_lvl * 0.1;
-        end
-        if effects.raw.wpn_delay_oh > 0 and bid == auto_attack_spell_id then
-            miss = miss + 0.19;
-        end
+        local miss = avoid_parts.miss(loadout, loadout.target_defense - attack_skill) +
+            avoid_parts.dual_wield(bid, effects);
         miss = math_min(math_max(miss - hit_extra, 0.0), 1);
 
         if bit_band(comp.flags, comp_flags.always_hit) ~= 0 then
@@ -658,38 +697,19 @@ local function stats_avoidances(attack_skill, comp, spell, loadout, effects)
     else
         block = math_min(0.05, 0.05 + (loadout.target_defense - attack_skill)*0.001);
         block_amount = loadout.target_block_value;
-
-        parry = 0.05;
-        local lvl_diff = loadout.target_lvl - loadout.lvl;
-        if lvl_diff >= 3 then
-            parry = 0.14;
-        elseif lvl_diff >= 1 and lvl_diff <= 2 then
-            parry = parry + lvl_diff*0.01;
-        end
+        parry = avoid_parts.parry(loadout);
     end
-    local dodge;
+    local dodge = avoid_parts.dodge(loadout, loadout.target_defense - attack_skill);
     if bit_band(loadout.flags, loadout_flags.target_pvp) ~= 0 then
         block = 0.0;
         block_amount = 0.0;
-        dodge = (loadout.target_defense - attack_skill) * 0.0004;
-    else
-        dodge = 0.05 + (loadout.target_defense - attack_skill) * 0.001;
     end
     if bit_band(comp.flags, comp_flags.applies_ranged) ~= 0 then
         dodge = 0.0;
         parry = 0.0;
     end
 
-    local expertise = loadout.expertise_mh;
-    if bit_band(comp.flags, comp_flags.applies_mh) == 0 and bit_band(comp.flags, comp_flags.applies_oh) ~= 0 then
-        expertise = loadout.expertise_oh;
-    end
-    local expertise_reduction = math_max(0,
-        expertise
-        +
-        effects.raw.expertise
-        +
-        0.0025*effects.raw.expertise_rating_flat/(loadout.cr_scaling * cr_weights[CR_EXPERTISE]));
+    local expertise_reduction = avoid_parts.expertise(comp, loadout, effects);
 
     dodge = dodge - expertise_reduction;
     if sc.mechanics.client_dodge_reduction then
@@ -1308,7 +1328,8 @@ local function spell_stats_direct(stats, spell, loadout, effects, eval_flags)
         end
         if stats.block ~= 0 then
             add_extra_effect(stats,
-                             bit_bor(effect_flags.no_crit, effect_flags.always_hits, effect_flags.add_flat),
+                             bit_bor(effect_flags.no_crit, effect_flags.always_hits, effect_flags.add_flat,
+                                effect_flags.blocked),
                              stats.block,
                              L["Block"],
                              -stats.block_amount
@@ -2126,6 +2147,7 @@ end
 local function resolve_extra_spell_effects(info, stats, eval_flags)
 
     info.glance_index = -1;
+    info.block_index = -1;
     for k = 1, stats.num_extra_effects do
 
         local flags = stats[indexed_keys.extra_effect_flags[k]];
@@ -2229,6 +2251,8 @@ local function resolve_extra_spell_effects(info, stats, eval_flags)
 
             if bit_band(flags, effect_flags.glance) ~= 0 then
                 info.glance_index = i;
+            elseif bit_band(flags, effect_flags.blocked) ~= 0 then
+                info.block_index = i;
             end
             info[indexed_keys.direct_school[i]] = nil;
             info[indexed_keys.direct_jumps[i]] = nil;
@@ -3284,7 +3308,8 @@ local function only_threat_info(info, stats, spell, loadout, effects, eval_flags
     local direct = spell.direct;
     if direct then
 
-        stats.attack_skill, stats.attack_subclass = stats_attack_skill(direct, spell, loadout, effects, eval_flags);
+        stats.attack_skill, stats.attack_skill_sheet, stats.attack_subclass =
+            stats_attack_skill(direct, spell, loadout, effects, eval_flags);
         stats.miss, stats.extra_hit, stats.target_avg_resi =
             stats_hit(0, stats.attack_skill, stats.attack_subclass, bid, direct, spell, loadout, effects);
         stats.threat_mod_flat, stats.threat_mod = stats_threat_mod(bid, direct, spell, effects);
@@ -4199,6 +4224,49 @@ calc.school_stats = (function()
         local miss, _, res = stats_hit(avg_resi, nil, nil, 0, comp, spell, loadout, effects);
         local crit = stats_crit(0, nil, nil, nil, 0, comp, spell, loadout, effects);
         return 1.0 - miss, crit, res;
+    end;
+end)();
+
+-- tooltip only, the table is reused
+calc.avoidance_details = (function()
+    local t = {};
+    return function(comp, spell, loadout, effects, stats, ticks)
+        local sfx = (ticks and "_ot") or "";
+        t.miss = stats["miss" .. sfx];
+        t.dodge = stats["dodge" .. sfx];
+        t.parry = stats["parry" .. sfx];
+        t.hit = stats["extra_hit" .. sfx];
+        t.skill = stats["attack_skill" .. sfx];
+        t.melee = comp.school1 == schools.physical and bit_band(comp.flags, comp_flags.no_attack) == 0;
+        if t.melee then
+            local gap = loadout.target_defense - t.skill;
+            t.miss_base = avoid_parts.miss(loadout, 0);
+            t.miss_skill = avoid_parts.miss(loadout, gap) - t.miss_base;
+            t.miss_dual_wield = avoid_parts.dual_wield(spell.base_id, effects);
+            t.miss_resisted = 0.0;
+        else
+            local pvp = bit_band(loadout.flags, loadout_flags.target_pvp) ~= 0;
+            t.miss_base = spell_miss(loadout.lvl, loadout.target_lvl, 0.0, pvp);
+            t.miss_skill = 0.0;
+            t.miss_dual_wield = 0.0;
+            t.miss_resisted = 0.0;
+            if bit_band(spell.flags, spell_flags.binary) ~= 0 then
+                local _, avg_resi = stats_res(comp, spell, loadout, effects);
+                if avg_resi > 0 then
+                    t.miss_resisted = (1.0 - t.miss_base) * avg_resi;
+                end
+            end
+        end
+        t.gap = loadout.target_defense - t.skill;
+        t.dodge_base = avoid_parts.dodge(loadout, 0);
+        t.dodge_skill = avoid_parts.dodge(loadout, t.gap) - t.dodge_base;
+        t.expertise = avoid_parts.expertise(comp, loadout, effects);
+        t.dodge_talents = 0.0;
+        if sc.mechanics.client_dodge_reduction then
+            t.dodge_talents = sc.mechanics.client_dodge_reduction(spell, effects);
+        end
+        t.parry_base = avoid_parts.parry(loadout);
+        return t;
     end;
 end)();
 

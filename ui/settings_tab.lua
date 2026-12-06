@@ -222,6 +222,7 @@ local function create_sw_ui_settings_frame(pframe)
     local color_tags = {
         {"normal", L["Normal"]},
         {"crit", L["Critical"]},
+        {"partial_hits", L["Partial hits"]},
         {"old_rank", L["Old rank"]},
         {"target_info", L["Target info"]},
         {"avoidance_info", L["Avoidance/mitigation info"]},

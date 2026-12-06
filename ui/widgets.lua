@@ -489,20 +489,25 @@ local function create_sw_item_id_viewer()
     __sc_frame.item_icon:SetScript("OnLeave", tooltip_viewer_off);
 end
 
+-- also returns whether the last row is partly filled
 local function multi_row_checkbutton(buttons_info, parent_frame, num_columns, func, x_pad)
     x_pad = x_pad or 10;
     local column_offset = 230;
     --  assume max 2 columns
     local check_button_type = "CheckButton";
     local frames = {};
-    for i, v in pairs(buttons_info) do
+    local col = 0;
+    for _, v in ipairs(buttons_info) do
+        if v.new_row and col ~= 0 then
+            parent_frame.y_offset = parent_frame.y_offset - 20;
+            col = 0;
+        end
         local f = CreateFrame(check_button_type, "__sc_frame_setting_"..v.id, parent_frame, "ChatConfigCheckButtonTemplate");
         frames[#frames + 1] = f;
         f._settings_id = v.id;
         f._type = check_button_type;
 
-        local x_spacing = column_offset*((i-1)%num_columns);
-        local x = x_pad + x_spacing;
+        local x = x_pad + column_offset*col;
         f:SetPoint("TOPLEFT", x, parent_frame.y_offset);
         local txt = getglobal(f:GetName() .. 'Text');
         txt:SetText(v.txt);
@@ -525,11 +530,13 @@ local function multi_row_checkbutton(buttons_info, parent_frame, num_columns, fu
                 func(self);
             end
         end);
-        if (i-1)%num_columns == num_columns - 1 then
+        col = col + 1;
+        if col == num_columns then
             parent_frame.y_offset = parent_frame.y_offset - 20;
+            col = 0;
         end
     end
-    return frames;
+    return frames, col ~= 0;
 end
 
 -- a line across the frame at its y offset, one anchor so make_frame_scrollable can move it

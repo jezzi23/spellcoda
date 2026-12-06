@@ -25,6 +25,7 @@ local effect_flags = {
     no_threat               = bit.lshift(1, 14),
     -- own stats line whose utilization is also the spell's chance to land (applied once it is known)
     scales_with_hit         = bit.lshift(1, 15),
+    blocked                 = bit.lshift(1, 16),
 };
 
 -- indexed_keys.x[i] is "x"..i, built once

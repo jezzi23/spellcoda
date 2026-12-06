@@ -93,12 +93,12 @@ local function create_tooltip_spells_frame(pframe)
     local tooltip_components = {
         {
             id = "tooltip_display_addon_name",
-            txt = L["Addon & loadout name"]
+            txt = L["Addon & profile name"]
         },
         {
             id = "tooltip_display_eval_options",
             txt = L["Mode and key hints"],
-            tooltip = L["Shows the current evaluation mode and how to switch it: CTRL for healing or damage on spells that do both, ALT for single target effect, scroll wheel for other modes."];
+            tooltip = L["When applicable, shows the current evaluation mode and how to switch it: CTRL for healing or damage on spells that do both, ALT for single target effect, scroll wheel for other modes."];
         },
         {
             id = "tooltip_display_target_info",
@@ -108,9 +108,15 @@ local function create_tooltip_spells_frame(pframe)
         },
         {
             id = "tooltip_display_avoidance_info",
-            txt = L["Miss, avoidance & mitigation"],
+            txt = L["Vs. target (compact)"],
             color_tag = "avoidance_info",
-            tooltip = L["Avoidance based on weapon skill & target level. Mitigation based on target armor or resistance."]
+            tooltip = L["Hit, miss, dodge, parry, block and mitigation against the target."]
+        },
+        {
+            id = "tooltip_display_avoidance_details",
+            txt = L["Avoidance details"],
+            color_tag = "avoidance_info",
+            tooltip = L["How the miss, dodge and parry chances come about."]
         },
         {
             id = "tooltip_display_res_details",
@@ -118,14 +124,27 @@ local function create_tooltip_spells_frame(pframe)
             color_tag = "avoidance_info"
         },
         {
+            id = "tooltip_display_glance",
+            txt = L["Glancing blows"],
+            color_tag = "partial_hits",
+            tooltip = L["Weaker auto attacks against higher level targets."]
+        },
+        {
+            id = "tooltip_display_block",
+            txt = L["Blocked hits"],
+            color_tag = "partial_hits",
+            tooltip = L["Hits the target blocks, with the damage blocked."]
+        },
+        {
             id = "tooltip_display_partial_resists",
             txt = L["Partial resists & pierce"],
-            color_tag = "avoidance_info"
+            color_tag = "partial_hits"
         },
         {
             id = "tooltip_display_normal",
             txt = L["Normal effect"],
-            color_tag = "normal"
+            color_tag = "normal",
+            new_row = true
         },
         {
             id = "tooltip_display_crit",
@@ -306,7 +325,10 @@ local function create_tooltip_spells_frame(pframe)
         getglobal("__sc_frame_setting_tooltip_display_spell_rank"):Click();
         getglobal("__sc_frame_setting_tooltip_display_normal"):Click();
         getglobal("__sc_frame_setting_tooltip_display_crit"):Click();
+        getglobal("__sc_frame_setting_tooltip_display_avoidance_details"):Click();
         getglobal("__sc_frame_setting_tooltip_display_res_details"):Click();
+        getglobal("__sc_frame_setting_tooltip_display_glance"):Click();
+        getglobal("__sc_frame_setting_tooltip_display_block"):Click();
         getglobal("__sc_frame_setting_tooltip_display_partial_resists"):Click();
         getglobal("__sc_frame_setting_tooltip_display_avg_cost"):Click();
         getglobal("__sc_frame_setting_tooltip_display_avg_cast"):Click();
@@ -366,16 +388,19 @@ local function create_tooltip_spells_frame(pframe)
         g[#g + 1] = v;
     end
     pframe.y_offset = pframe.y_offset - 10;
+    local row_open = false;
     for k, group in ipairs(groups) do
         if k > 1 then
-            if #groups[k - 1] % 2 == 1 then
+            if row_open then
                 pframe.y_offset = pframe.y_offset - 20;
             end
             pframe.y_offset = pframe.y_offset - 5;
             make_divider(pframe);
             pframe.y_offset = pframe.y_offset - 8;
         end
-        for _, v in pairs(multi_row_checkbutton(group, pframe, k == 1 and 2 or 1, tooltip_toggle)) do
+        local frames;
+        frames, row_open = multi_row_checkbutton(group, pframe, k == 1 and 2 or 1, tooltip_toggle);
+        for _, v in ipairs(frames) do
             tsfs[#tsfs + 1] = v;
         end
     end

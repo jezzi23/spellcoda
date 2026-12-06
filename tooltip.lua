@@ -347,11 +347,10 @@ local function format_bounce_spell(min_hit, max_hit, bounces, falloff)
     return bounce_str;
 end
 
--- a component's Resistance / Armor and Partial / Pierce lines, returns its resistance and share to compare ticks with
+-- returns the resistance and share, to compare ticks with
 local add_mitigation_lines = (function()
     local res_details = sc.calc.res_details;
     local armor_details = sc.calc.armor_details;
-    local step_strs = {};
 
     local function num(v)
         if v == math.floor(v) then
@@ -372,6 +371,7 @@ local add_mitigation_lines = (function()
         if ticks then
             label_suffix = " (" .. L["ticks"] .. "):";
         end
+        local details = config.settings.tooltip_display_res_details;
 
         if comp.school1 == sc.schools.physical then
             local dr = (ticks and stats.target_dr_ot) or stats.target_dr;
@@ -382,14 +382,15 @@ local add_mitigation_lines = (function()
             if ticks and armor == same_res and dr == same_share then
                 return armor, dr;
             end
-            if config.settings.tooltip_display_res_details then
+            if details then
                 local s = num(loadout.target_armor);
                 if armor ~= loadout.target_armor then
                     s = s .. term(armor - loadout.target_armor) .. " = " .. num(armor);
                 end
+                s = s .. " -> ";
                 add_line(tooltip,
                     L["Armor"] .. label_suffix,
-                    string.format("%s -> %.1f%% %s", s, 100 * dr, L["mitigated"]),
+                    string.format("%s%.1f%% %s", s, 100 * dr, L["mitigated"]),
                     effect_color("avoidance_info")
                 );
             end
@@ -403,7 +404,7 @@ local add_mitigation_lines = (function()
         if ticks and t.final == same_res and t.share == same_share then
             return t.final, t.share;
         end
-        if config.settings.tooltip_display_res_details then
+        if details then
             -- base (with level resistance), modifiers, piercing: each as much as it changed the result
             local modded = math.max(0, t.scale * (t.res + t.debuff));
             local pierced;
@@ -422,10 +423,11 @@ local add_mitigation_lines = (function()
             end
             local sum = t.lvl_res + pierced;
             if sum ~= t.final then
-                s = s .. " = " .. num(t.final) .. " (" .. L["cap"] .. ")";
+                s = s .. " = " .. num(t.final) .. " " .. L["cap"];
             elseif sum ~= base then
                 s = s .. " = " .. num(sum);
             end
+            s = s .. " -> ";
             local share;
             if t.no_bonus then
                 share = L["no bonus"];
@@ -442,35 +444,222 @@ local add_mitigation_lines = (function()
             if t.tenth and t.share > 0 then
                 share = share .. " (1/10)";
             end
-            add_line(tooltip, L["Resistance"] .. label_suffix, s .. " -> " .. share, effect_color("avoidance_info"));
-        end
-        if config.settings.tooltip_display_partial_resists and t.num_steps > 0 then
-            local sum = 0;
-            for i = 1, t.num_steps do
-                sum = sum + t.chances[i];
-                step_strs[i] = string.format("(%.1f%%|%.2fx)", 100 * t.chances[i], t.muls[i]);
-            end
-            for i = t.num_steps + 1, #step_strs do
-                step_strs[i] = nil;
-            end
-            local label = L["Partial"];
-            if t.share < 0 then
-                label = L["Pierce"];
-            end
-            if ticks then
-                label = label .. " (" .. L["ticks"] .. ", ";
-            else
-                label = label .. " (";
-            end
-            add_line(tooltip,
-                string.format("%s%.1f%%):", label, 100 * sum),
-                table.concat(step_strs, " "),
-                effect_color("avoidance_info")
-            );
+            add_line(tooltip, L["Resistance"] .. label_suffix, s .. share, effect_color("avoidance_info"));
         end
         return t.final, t.share;
     end;
 end)();
+
+local add_partial_resist_line = (function()
+    local res_details = sc.calc.res_details;
+    local step_strs = {};
+
+    return function(tooltip, comp, spell, loadout, effects, stats, ticks, same_res, same_share)
+        if not config.settings.tooltip_display_partial_resists then
+            return;
+        end
+        local t = res_details(comp, spell, loadout, effects, (ticks and stats.extra_hit_ot) or stats.extra_hit);
+        if not t or t.num_steps == 0 or (ticks and t.final == same_res and t.share == same_share) then
+            return;
+        end
+        local sum = 0;
+        for i = 1, t.num_steps do
+            sum = sum + t.chances[i];
+            step_strs[i] = string.format("(%.1f%%||%sx)", 100 * t.chances[i],
+                (string.format("%.2f", t.muls[i]):gsub("(%.%d)0$", "%1")));
+        end
+        for i = t.num_steps + 1, #step_strs do
+            step_strs[i] = nil;
+        end
+        local label = L["Partial"];
+        if t.share < 0 then
+            label = L["Pierce"];
+        end
+        if ticks then
+            label = label .. " (" .. L["ticks"] .. ", ";
+        else
+            label = label .. " (";
+        end
+        add_line(tooltip,
+            string.format("%s%.1f%%):", label, 100 * sum),
+            table.concat(step_strs, " "),
+            effect_color("partial_hits")
+        );
+    end;
+end)();
+
+local function add_overview_lines(tooltip, comp, spell, loadout, stats, ticks, threat_only)
+    if not config.settings.tooltip_display_avoidance_info then
+        return;
+    end
+    local sfx = (ticks and "_ot") or "";
+    local r, g, b = effect_color("avoidance_info");
+    local melee = comp.school1 == sc.schools.physical and bit.band(comp.flags, comp_flags.no_attack) == 0;
+    if threat_only and bit.band(comp.flags, comp_flags.always_hit) ~= 0 then
+        melee = false;
+    end
+    local s = "|";
+    if ticks then
+        s = s .. " " .. L["Ticks"] .. " |";
+    end
+    if melee then
+        s = s .. string.format(" %s %s |", L["Skill"], stats["attack_skill" .. sfx]);
+    end
+    s = s .. string.format(" %s +%.1f%%->%.1f%% %s |",
+        L["Hit"], 100 * stats["extra_hit" .. sfx], 100 * stats["miss" .. sfx], L["Miss"]);
+    if not threat_only then
+        local mitigated;
+        if comp.school1 == sc.schools.physical then
+            mitigated = stats["target_dr" .. sfx];
+        else
+            mitigated = 1.0 - (1.0 - stats["target_avg_resi" .. sfx]) * (1.0 - stats["target_dr" .. sfx]);
+        end
+        s = s .. string.format(" %s %.1f%% |", L["Mitigated"], 100 * mitigated);
+    end
+    add_line(tooltip, "", s, r, g, b);
+
+    if not melee then
+        return;
+    end
+    s = "|";
+    for _, v in ipairs({ { L["Dodge"], stats["dodge" .. sfx] }, { L["Parry"], stats["parry" .. sfx] },
+            { L["Block"], stats["block" .. sfx] } }) do
+        if v[2] > 0 then
+            s = s .. string.format(" %s %.1f%% |", v[1], 100 * v[2]);
+        end
+    end
+    if s ~= "|" then
+        add_line(tooltip, "", s, r, g, b);
+    end
+end
+
+local add_avoidance_lines = (function()
+    local avoidance_details = sc.calc.avoidance_details;
+    local parts = {};
+    local num_parts = 0;
+
+    local function part(v, what)
+        if v ~= 0 then
+            parts[num_parts + 1] = v;
+            parts[num_parts + 2] = what;
+            num_parts = num_parts + 2;
+        end
+    end
+    -- parts that do not add up to the final chance were capped
+    local function line(tooltip, label, ticks, base, base_what, final)
+        local s = string.format("%.1f%% %s", 100 * base, base_what);
+        local sum = base;
+        for i = 1, num_parts, 2 do
+            local v = parts[i];
+            if v < 0 then
+                s = s .. string.format(" - %.1f%% %s", -100 * v, parts[i + 1]);
+            else
+                s = s .. string.format(" + %.1f%% %s", 100 * v, parts[i + 1]);
+            end
+            sum = sum + v;
+        end
+        num_parts = 0;
+        local chance = string.format("%.1f%%", 100 * final);
+        if ticks then
+            chance = L["ticks"] .. ", " .. chance;
+        end
+        if math.abs(sum - final) > 0.0005 then
+            chance = chance .. " " .. L["cap"];
+        end
+        add_line(tooltip, string.format("%s (%s):", label, chance), s, effect_color("avoidance_info"));
+    end
+
+    return function(tooltip, comp, spell, loadout, effects, stats, ticks)
+        if not config.settings.tooltip_display_avoidance_details then
+            return;
+        end
+        local t = avoidance_details(comp, spell, loadout, effects, stats, ticks);
+        local lvl_diff = loadout.target_lvl - loadout.lvl;
+        local by_level = L["base"];
+        if lvl_diff ~= 0 then
+            by_level = string.format(L["(%+d levels)"], lvl_diff);
+        end
+        local skill_diff = string.format(L["(%d skill diff)"], t.gap);
+
+        if t.miss > 0 then
+            if t.melee then
+                part(t.miss_skill, skill_diff);
+                part(t.miss_dual_wield, L["dual wield"]);
+                part(-t.hit, L["hit"]);
+                line(tooltip, L["Miss"], ticks, t.miss_base, L["base"], t.miss);
+            else
+                part(t.miss_resisted, L["resisted"]);
+                part(-t.hit, L["hit"]);
+                line(tooltip, L["Miss"], ticks, t.miss_base, by_level, t.miss);
+            end
+        end
+        if t.dodge > 0 then
+            part(t.dodge_skill, skill_diff);
+            part(-t.expertise, L["expertise"]);
+            part(-t.dodge_talents, L["talents"]);
+            line(tooltip, L["Dodge"], ticks, t.dodge_base, L["base"], t.dodge);
+        end
+        if t.parry > 0 then
+            part(-t.expertise, L["expertise"]);
+            line(tooltip, L["Parry"], ticks, t.parry_base, by_level, t.parry);
+        end
+    end;
+end)();
+
+local function add_glance_block_lines(tooltip, info, stats, eval_flags)
+    local oh = "";
+    if info.oh_info then
+        oh = " | ...";
+    end
+    for i = 1, info.num_direct_effects do
+        if i == info.glance_index and config.settings.tooltip_display_glance and
+            effect_line_shown(info["direct_flags" .. i], eval_flags) then
+            local avg_red = 0.5 * (stats.glance_min + stats.glance_max);
+            add_line(
+                tooltip,
+                string.format("%s%s:",
+                    effect_line_desc(info, "direct_description", "direct_count", i),
+                    chance_suffix(info["hit_normal" .. i] * info["direct_utilization" .. i],
+                        string.format("%.2fx to %.2fx", stats.glance_min, stats.glance_max))
+                ),
+                string.format("(%.0f to %.0f) to (%.0f to %.0f)%s",
+                    math.floor(info["min_noncrit_if_hit" .. i] * stats.glance_min / avg_red),
+                    math.ceil(info["max_noncrit_if_hit" .. i] * stats.glance_min / avg_red),
+                    math.floor(info["min_noncrit_if_hit" .. i] * stats.glance_max / avg_red),
+                    math.ceil(info["max_noncrit_if_hit" .. i] * stats.glance_max / avg_red),
+                    oh
+                ),
+                effect_color("partial_hits")
+            );
+        elseif i == info.block_index and config.settings.tooltip_display_block and
+            effect_line_shown(info["direct_flags" .. i], eval_flags) then
+            local desc = string.format("%s%s:",
+                effect_line_desc(info, "direct_description", "direct_count", i),
+                chance_suffix(info["hit_normal" .. i] * info["direct_utilization" .. i]));
+            if info["min_noncrit_if_hit" .. i] ~= info["max_noncrit_if_hit" .. i] then
+                add_line(tooltip, desc,
+                    string.format("%.0f to %.0f%s",
+                        math.floor(info["min_noncrit_if_hit" .. i]),
+                        math.ceil(info["max_noncrit_if_hit" .. i]),
+                        oh),
+                    effect_color("partial_hits")
+                );
+            else
+                add_line(tooltip, desc,
+                    string.format("%.1f%s", info["min_noncrit_if_hit" .. i], oh),
+                    effect_color("partial_hits")
+                );
+            end
+        end
+    end
+    if info.block_index == -1 and config.settings.tooltip_display_block and stats.block > 0 then
+        add_line(tooltip,
+            string.format("%s%s:", L["Block"], chance_suffix(stats.block)),
+            string.format("%d %s", stats.block_amount, L["blocked"]),
+            effect_color("partial_hits")
+        );
+    end
+end
 
 local starshards_ramps = sc.utils.client_matches(bit.bnot(sc.client_flags.tbc));
 
@@ -1075,11 +1264,13 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
             add_line(
                 tooltip,
                 L["Target"]..":",
-                string.format("%s %s %s%d|r | %d %s | %d %s%s%s",
+                string.format("%s %s %s%d%s|r | %d %s | %d %s%s%s",
                     specified,
                     L["Level"],
                     color_by_lvl_diff(loadout.lvl, loadout.target_lvl),
                     loadout.target_lvl,
+                    (loadout.target_lvl ~= loadout.lvl and
+                        string.format(" (%+d)", loadout.target_lvl - loadout.lvl)) or "",
                     stats.target_armor,
                     L["Armor"],
                     (spell.direct and stats.target_resi) or stats.target_resi_ot,
@@ -1096,69 +1287,14 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
         bit.band(spell.flags, bit.bor(spell_flags.heal, spell_flags.absorb, spell_flags.alias)) == 0 and
         bit.band(eval_flags, evaluation_flags.isolate_periodic) == 0;
 
-    if config.settings.tooltip_display_avoidance_info and
-        display_direct_avoidance then
-        if spell.direct.school1 == sc.schools.physical then
-            if bit.band(spell.direct.flags, comp_flags.no_attack) ~= 0 then
-                add_line(
-                    tooltip,
-                    "",
-                    string.format("| %s +%.1f%%->%.1f%% %s | %s %.1f%% |",
-                        L["Hit"],
-                        100 * stats.extra_hit,
-                        100 * stats.miss,
-                        L["Miss"],
-                        L["Mitigated"],
-                        100 * stats.target_dr
-                    ),
-                    effect_color("avoidance_info")
-                );
-            else
-                add_line(
-                    tooltip,
-                    "",
-                    string.format("| %s %s | %s +%.1f%%->%.1f%% %s | %s %.1f%% |",
-                        L["Skill"],
-                        stats.attack_skill,
-                        L["Hit"],
-                        100 * stats.extra_hit,
-                        100 * stats.miss,
-                        L["Miss"],
-                        L["Mitigated"],
-                        100 * stats.target_dr
-                    ),
-                    effect_color("avoidance_info")
-                );
-                add_line(
-                    tooltip,
-                    "",
-                    string.format("| %s %.1f%% | %s %.1f%% | %s %.1f%% %s %d |",
-                        L["Dodge"],
-                        100 * stats.dodge,
-                        L["Parry"],
-                        100 * stats.parry,
-                        L["Block"],
-                        100 * stats.block,
-                        L["for"],
-                        stats.block_amount
-                    ),
-                    effect_color("avoidance_info")
-                );
-            end
-        else
-            add_line(
-                tooltip,
-                "",
-                string.format("| %s +%.1f%%->%.1f%% %s | %s %.1f%% |",
-                    L["Hit"],
-                    100 * stats.extra_hit,
-                    100 * stats.miss,
-                    L["Miss"],
-                    L["Mitigated"],
-                    100 * (1.0 - (1.0 - stats.target_avg_resi)*(1.0 - stats.target_dr))),
-                effect_color("avoidance_info")
-            );
-        end
+    local direct_res, direct_share;
+    if display_direct_avoidance then
+        add_overview_lines(tooltip, spell.direct, spell, loadout, stats, false, false);
+        add_avoidance_lines(tooltip, spell.direct, spell, loadout, effects_finalized, stats, false);
+        direct_res, direct_share =
+            add_mitigation_lines(tooltip, spell.direct, spell, loadout, effects_finalized, stats, false);
+        add_glance_block_lines(tooltip, info, stats, eval_flags);
+        add_partial_resist_line(tooltip, spell.direct, spell, loadout, effects_finalized, stats, false);
     end
 
     if config.settings.tooltip_display_normal and
@@ -1218,30 +1354,13 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
         end
 
         for i = 1, info.num_direct_effects do
-            if (i ~= 1 or not spell.direct) and effect_line_shown(info["direct_flags" .. i], eval_flags) then
+            if (i ~= 1 or not spell.direct) and i ~= info.glance_index and i ~= info.block_index and
+                effect_line_shown(info["direct_flags" .. i], eval_flags) then
                 local oh = "";
                 if info.oh_info then
                     oh = " | ...";
                 end
-                if i == info.glance_index then
-                    local avg_red = 0.5 * (stats.glance_min + stats.glance_max);
-                    add_line(
-                        tooltip,
-                        string.format("%s%s:",
-                            effect_line_desc(info, "direct_description", "direct_count", i),
-                            chance_suffix(info["hit_normal" .. i] * info["direct_utilization" .. i],
-                                string.format("%.2fx to %.2fx", stats.glance_min, stats.glance_max))
-                        ),
-                        string.format("(%.0f to %.0f) to (%.0f to %.0f)%s",
-                            math.floor(info["min_noncrit_if_hit" .. i] * stats.glance_min / avg_red),
-                            math.ceil(info["max_noncrit_if_hit" .. i] * stats.glance_min / avg_red),
-                            math.floor(info["min_noncrit_if_hit" .. i] * stats.glance_max / avg_red),
-                            math.ceil(info["max_noncrit_if_hit" .. i] * stats.glance_max / avg_red),
-                            oh
-                        ),
-                        effect_color("normal")
-                    );
-                elseif info["min_noncrit_if_hit" .. i] ~= info["max_noncrit_if_hit" .. i] then
+                if info["min_noncrit_if_hit" .. i] ~= info["max_noncrit_if_hit" .. i] then
                     add_line(
                         tooltip,
                         string.format("%s%s:",
@@ -1392,95 +1511,22 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
         end
     end
 
-    local mitigation_details = config.settings.tooltip_display_res_details or
-        config.settings.tooltip_display_partial_resists;
-    local direct_res, direct_share;
-    if mitigation_details and display_direct_avoidance then
-        direct_res, direct_share =
-            add_mitigation_lines(tooltip, spell.direct, spell, loadout, effects_finalized, stats, false);
-    end
-
-    if config.settings.tooltip_display_avoidance_info and
+    if spell.periodic and
         bit.band(spell.flags, bit.bor(spell_flags.heal, spell_flags.absorb, spell_flags.alias)) == 0 and
-        spell.periodic and
-        bit.band(eval_flags, evaluation_flags.isolate_direct) == 0 and
-        (not display_direct_avoidance or
-            stats.target_avg_resi ~= stats.target_avg_resi_ot or
-            stats.target_dr ~= stats.target_dr_ot) then
-        if spell.periodic.school1 == sc.schools.physical then
-            if bit.band(spell.periodic.flags, comp_flags.periodic) ~= 0 then
-                add_line(
-                    tooltip,
-                    "",
-                    string.format("| %s %s | %s +%.1f%%->%.1f%% %s | %s %.1f%% |",
-                        L["Skill"],
-                        stats.attack_skill_ot,
-                        L["Hit"],
-                        100 * stats.extra_hit_ot,
-                        100 * stats.miss_ot,
-                        L["Miss"],
-                        L["Mitigated"],
-                        0
-                    ),
-                    effect_color("avoidance_info")
-                );
-                add_line(
-                    tooltip,
-                    "",
-                    string.format("| %s %.1f%% | %s %.1f%% |",
-                        L["Dodge"],
-                        100 * stats.dodge_ot,
-                        L["Parry"],
-                        100 * stats.parry_ot
-                    ),
-                    effect_color("avoidance_info")
-                );
-            else
-                add_line(
-                    tooltip,
-                    "",
-                    string.format("| %s %s | %s +%.1f%%->%.1f%% %s | %s %.1f%% |",
-                        L["Skill"],
-                        stats.attack_skill_ot,
-                        L["Hit"],
-                        stats.extra_hit_ot * 100,
-                        100 * stats.miss_ot,
-                        L["Miss"],
-                        L["Mitigated"],
-                        100 * stats.target_dr_ot
-                    ),
-                    effect_color("avoidance_info")
-                );
-                add_line(
-                    tooltip,
-                    "",
-                    string.format("| %s %.1f%% | %s %.1f%% | %s %.1f%% %s %d |",
-                        L["Dodge"],
-                        100 * stats.dodge_ot,
-                        L["Parry"],
-                        100 * stats.parry_ot,
-                        L["Block"],
-                        100 * stats.block_ot,
-                        L["for"],
-                        stats.block_amount_ot
-                    ),
-                    effect_color("avoidance_info")
-                );
-            end
-        else
-            add_line(
-                tooltip,
-                "",
-                string.format("| %s +%.1f%%->%.1f%% %s | %s %.1f%% |",
-                    L["Hit"],
-                    100 * stats.extra_hit_ot,
-                    100 * stats.miss_ot,
-                    L["Miss"],
-                    L["Mitigated"],
-                    100 * (1.0 - (1.0 - stats.target_avg_resi_ot)*(1.0 - stats.target_dr_ot))),
-                effect_color("avoidance_info")
-            );
+        bit.band(eval_flags, evaluation_flags.isolate_direct) == 0 then
+        local same_avoidance = display_direct_avoidance and
+            stats.miss_ot == stats.miss and stats.dodge_ot == stats.dodge and stats.parry_ot == stats.parry;
+        if not same_avoidance or stats.block_ot ~= stats.block or stats.extra_hit_ot ~= stats.extra_hit or
+            stats.target_avg_resi_ot ~= stats.target_avg_resi or stats.target_dr_ot ~= stats.target_dr then
+            add_overview_lines(tooltip, spell.periodic, spell, loadout, stats, true, false);
         end
+        if not same_avoidance then
+            add_avoidance_lines(tooltip, spell.periodic, spell, loadout, effects_finalized, stats, true);
+        end
+        add_mitigation_lines(tooltip, spell.periodic, spell, loadout, effects_finalized, stats, true,
+            direct_res, direct_share);
+        add_partial_resist_line(tooltip, spell.periodic, spell, loadout, effects_finalized, stats, true,
+            direct_res, direct_share);
     end
 
     if config.settings.tooltip_display_normal and bit.band(eval_flags, evaluation_flags.isolate_direct) == 0 and info.num_periodic_effects > 0 then
@@ -1698,14 +1744,6 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
                 end
             end
         end
-    end
-
-    if mitigation_details and
-        spell.periodic and
-        bit.band(spell.flags, bit.bor(spell_flags.heal, spell_flags.absorb, spell_flags.alias)) == 0 and
-        bit.band(eval_flags, evaluation_flags.isolate_direct) == 0 then
-        add_mitigation_lines(tooltip, spell.periodic, spell, loadout, effects_finalized, stats, true,
-            direct_res, direct_share);
     end
 
     if config.settings.tooltip_display_expected then
@@ -2203,52 +2241,11 @@ local function append_tooltip_resource_regen(tooltip, info, spell)
     );
 end
 
-local function append_tooltip_only_threat(tooltip, info, stats, spell, spell_id, loadout)
+local function append_tooltip_only_threat(tooltip, info, stats, spell, spell_id, loadout, effects)
 
-    if config.settings.tooltip_display_avoidance_info and spell.direct then
-        if spell.direct.school1 == sc.schools.physical and
-            bit.band(spell.direct.flags, bit.bor(comp_flags.always_hit, comp_flags.no_attack)) == 0 then
-            add_line(
-                tooltip,
-                "",
-                string.format("| %s %s | %s +%.1f%%->%.1f%% %s |",
-                    L["Skill"],
-                    stats.attack_skill,
-                    L["Hit"],
-                    100 * stats.extra_hit,
-                    100 * stats.miss,
-                    L["Miss"]
-                ),
-                effect_color("avoidance_info")
-            );
-            add_line(
-                tooltip,
-                "",
-                string.format("| %s %.1f%% | %s %.1f%% | %s %.1f%% %s %d |",
-                    L["Dodge"],
-                    100 * stats.dodge,
-                    L["Parry"],
-                    100 * stats.parry,
-                    L["Block"],
-                    100 * stats.block,
-                    L["for"],
-                    stats.block_amount
-                ),
-                effect_color("avoidance_info")
-            );
-        else
-            add_line(
-                tooltip,
-                "",
-                string.format("| %s +%.1f%%->%.1f%% %s |",
-                    L["Hit"],
-                    100 * stats.extra_hit,
-                    100 * stats.miss,
-                    L["Miss"]
-                ),
-                effect_color("avoidance_info")
-            );
-        end
+    if spell.direct then
+        add_overview_lines(tooltip, spell.direct, spell, loadout, stats, false, true);
+        add_avoidance_lines(tooltip, spell.direct, spell, loadout, effects, stats, false);
     end
 
     if config.settings.tooltip_display_threat then
@@ -2528,7 +2525,7 @@ local function write_tooltip_spell_info(tooltip, spell, spell_id, loadout, effec
             local info, stats = calc_spell_threat(spell, loadout, effects_finalized, eval_flags);
 
             append_tooltip_header(tooltip);
-            append_tooltip_only_threat(tooltip, info, stats, spell, spell_id, loadout);
+            append_tooltip_only_threat(tooltip, info, stats, spell, spell_id, loadout, effects_finalized);
 
         elseif bit.band(spell.flags, spell_flags.ehp) ~= 0 and
             config.settings.tooltip_display_ehp then
