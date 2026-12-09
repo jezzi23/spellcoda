@@ -107,7 +107,7 @@ end
 local pickup_spell = C_Spell.PickupSpell or PickupSpell;
 
 local function pickup_known_spell(id)
-    if id and IsSpellKnownOrOverridesKnown(id) then
+    if id and IsSpellKnownOrOverridesKnown(id) and not InCombatLockdown() then
         pickup_spell(id);
     end
 end

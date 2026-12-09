@@ -341,7 +341,6 @@ local default_settings     = {
     loadout_target_facing                                       = false,
     loadout_unbounded_aoe_targets                               = 1,
     loadout_always_max_resource                                 = false,
-    loadout_combat_unseen_buffs                                 = combat_unseen_buffs.expire,
     loadout_assume_buffs                                        = false,
     loadout_assume_buffs_only_combat                            = false,
     loadout_assume_buffs_only_raid                              = false,
@@ -407,6 +406,9 @@ local function default_p_acc()
         localization_use = false,
         localization_notified = false,
         window_scale = sc.utils.client_matches(sc.client_flags.forever) and 1.25 or 1.0,
+        combat_unseen_buffs = combat_unseen_buffs.expire,
+        combat_auras_bridge = {},
+        use_combat_auras_bridge = true,
     };
 end
 
@@ -422,6 +424,7 @@ local function default_p_char()
         main_spec_profile = "Primary",
         second_spec_profile = "Primary",
         calculator_saves = {},
+        combat_auras_bridge = {},
     };
     return data;
 end
@@ -466,12 +469,24 @@ local function load_config()
         --sc.core.use_acc_defaults = true;
         __sc_p_acc = {};
     end
+    local unseen_from_profiles = __sc_p_acc.combat_unseen_buffs == nil;
     load_persistent_data(__sc_p_acc, default_p_acc());
     for _, v in pairs(__sc_p_acc.profiles) do
         load_persistent_data(v, default_profile());
     end
     for _, v in pairs(__sc_p_acc.profiles) do
         migrate_settings(v.settings);
+    end
+    -- the handling of unseen buffs left the profiles: the account takes this character's main profile's choice
+    if unseen_from_profiles then
+        local main = type(__sc_p_char) == "table" and __sc_p_char.main_spec_profile;
+        local from = __sc_p_acc.profiles[main] or __sc_p_acc.profiles["Primary"];
+        local unseen = from and from.settings.loadout_combat_unseen_buffs;
+        if unseen then
+            __sc_p_acc.combat_unseen_buffs = unseen;
+        end
+    end
+    for _, v in pairs(__sc_p_acc.profiles) do
         load_persistent_data(v.settings, default_settings);
         -- saved data can come from another client, keep values bound by client data in range
         v.settings.loadout_lvl = math.min(v.settings.loadout_lvl, sc.max_lvl);

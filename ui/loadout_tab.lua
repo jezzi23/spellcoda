@@ -675,55 +675,6 @@ local function create_sw_ui_loadout_frame(pframe)
 
     bf.y_offset = bf.y_offset - 5;
 
-    if client_matches(client_flags.forever) then
-        f_txt = bf:CreateFontString(nil, "OVERLAY");
-        f_txt:SetFontObject(GameFontNormal);
-        f_txt:SetPoint("TOPLEFT", bf, 5, bf.y_offset - 3);
-        f_txt:SetText(L["Buffs in combat handling"]);
-        f_txt:SetTextColor(1.0, 1.0, 1.0);
-
-        local unseen = config.combat_unseen_buffs;
-        local unseen_options = {
-            { unseen.keep, L["Keep from combat start"] },
-            { unseen.expire, L["Keep until expiration"] },
-            { unseen.drop, L["Drop"] },
-        };
-        local dd = libDD:Create_UIDropDownMenu("__sc_frame_setting_loadout_combat_unseen_buffs", bf);
-        dd._type = "DropDownMenu";
-        dd:SetPoint("LEFT", f_txt, "RIGHT", -5, -3);
-        libDD:UIDropDownMenu_SetWidth(dd, 170);
-        dd.init_func = function()
-            for _, v in ipairs(unseen_options) do
-                if config.settings.loadout_combat_unseen_buffs == v[1] then
-                    libDD:UIDropDownMenu_SetText(dd, v[2]);
-                end
-            end
-        end;
-        libDD:UIDropDownMenu_SetInitializeFunction(dd, function()
-            for _, v in ipairs(unseen_options) do
-                libDD:UIDropDownMenu_AddButton({
-                        text = v[2],
-                        checked = config.settings.loadout_combat_unseen_buffs == v[1],
-                        func = function()
-                            sc.loadouts.force_update = true;
-                            config.settings.loadout_combat_unseen_buffs = v[1];
-                            tab_frame.update_indicators();
-                            libDD:UIDropDownMenu_SetText(dd, v[2]);
-                        end
-                    }
-                );
-            end
-        end);
-        dd.init_func();
-
-        local help_icon = make_help_icon_tooltip(nil, bf, L["Most buffs cannot be read while in combat"],
-            L["These options are different ways to mitigate this limitation imposed on addons."].."\n"..
-            L["Buffs tracked in Blizzard's Cooldown Manager are still followed."]);
-        help_icon:SetPoint("LEFT", dd, "RIGHT", 0, 3);
-
-        bf.y_offset = bf.y_offset - 30;
-    end
-
     f = CreateFrame("CheckButton", "__sc_frame_setting_loadout_assume_buffs", bf, "ChatConfigCheckButtonTemplate");
     f._type = "CheckButton";
     f:SetPoint("TOPLEFT", bf, 0, bf.y_offset);
@@ -812,9 +763,7 @@ local function create_sw_ui_loadout_frame(pframe)
 
         local assumed = settings.loadout_assumed_buffs;
         tab_frame.buffs_tab:set_changed(settings.loadout_assume_buffs and
-            (next(assumed.player_buffs) ~= nil or next(assumed.target_buffs) ~= nil) or
-            client_matches(client_flags.forever) and
-            settings.loadout_combat_unseen_buffs ~= defaults.loadout_combat_unseen_buffs or false);
+            (next(assumed.player_buffs) ~= nil or next(assumed.target_buffs) ~= nil) or false);
     end;
     local refresh_indicators = function()
         tab_frame.update_indicators();

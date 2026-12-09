@@ -1,6 +1,8 @@
 local _, sc = ...;
 
 local L                  = sc.L;
+local client_matches     = sc.utils.client_matches;
+local client_flags       = sc.client_flags;
 local format_locale_dump = sc.loc.format_locale_dump;
 local assign_color_tag   = sc.utils.assign_color_tag;
 local effect_color       = sc.utils.effect_color;
@@ -14,6 +16,7 @@ local libDD                     = ui.libDD;
 local libstub_icon              = ui.libstub_icon;
 local make_divider              = ui.make_divider;
 local make_frame_scrollable     = ui.make_frame_scrollable;
+local make_help_icon_tooltip    = ui.make_help_icon_tooltip;
 local multi_row_checkbutton     = ui.multi_row_checkbutton;
 local register_text_frame_color = ui.register_text_frame_color;
 
@@ -130,6 +133,116 @@ local function create_sw_ui_settings_frame(pframe)
         pframe.y_offset = pframe.y_offset - 25;
     end
 
+    if client_matches(client_flags.forever) then
+        make_divider(pframe);
+        pframe.y_offset = pframe.y_offset - 10;
+        f_txt = pframe:CreateFontString(nil, "OVERLAY");
+        f_txt:SetFontObject(GameFontNormal);
+        f_txt:SetPoint("TOPLEFT", 0, pframe.y_offset);
+        f_txt:SetText(L["Secret buffs handling"]);
+        f_txt:SetTextColor(232.0/255, 225.0/255, 32.0/255);
+        local help_icon = make_help_icon_tooltip(nil, pframe, L["Most buffs cannot be read while in combat"],
+            L["These options are different ways to mitigate this limitation imposed on addons."].."\n"..
+            L["Buffs tracked in Blizzard's Cooldown Manager are still followed."]);
+        help_icon:SetPoint("LEFT", f_txt, "RIGHT", 2, 0);
+        local shared_txt = pframe:CreateFontString(nil, "OVERLAY");
+        shared_txt:SetFontObject(GameFontDisableSmall);
+        shared_txt:SetPoint("LEFT", help_icon, "RIGHT", 6, 0);
+        shared_txt:SetText(L["Shared by all profiles"]);
+
+        pframe.y_offset = pframe.y_offset - 20;
+
+        -- account wide, not profile settings: frame names without __sc_frame_setting_, which Defaults would reset
+        f_txt = pframe:CreateFontString(nil, "OVERLAY");
+        f_txt:SetFontObject(GameFontNormal);
+        f_txt:SetPoint("TOPLEFT", pframe, 5, pframe.y_offset - 3);
+        f_txt:SetText(L["Unseen buffs"]);
+        f_txt:SetTextColor(1.0, 1.0, 1.0);
+
+        local unseen = config.combat_unseen_buffs;
+        local unseen_options = {
+            { unseen.keep, L["Keep from combat start"] },
+            { unseen.expire, L["Keep until expiration"] },
+            { unseen.drop, L["Drop"] },
+        };
+        local dd = libDD:Create_UIDropDownMenu("__sc_frame_secret_buffs_unseen", pframe);
+        dd:SetPoint("LEFT", f_txt, "RIGHT", -5, -3);
+        libDD:UIDropDownMenu_SetWidth(dd, 170);
+        -- saved data is loaded after the UI is built
+        dd:HookScript("OnShow", function()
+            for _, v in ipairs(unseen_options) do
+                if __sc_p_acc.combat_unseen_buffs == v[1] then
+                    libDD:UIDropDownMenu_SetText(dd, v[2]);
+                end
+            end
+        end);
+        libDD:UIDropDownMenu_SetInitializeFunction(dd, function()
+            for _, v in ipairs(unseen_options) do
+                libDD:UIDropDownMenu_AddButton({
+                        text = v[2],
+                        checked = __sc_p_acc.combat_unseen_buffs == v[1],
+                        func = function()
+                            sc.loadouts.force_update = true;
+                            __sc_p_acc.combat_unseen_buffs = v[1];
+                            libDD:UIDropDownMenu_SetText(dd, v[2]);
+                        end
+                    }
+                );
+            end
+        end);
+
+        pframe.y_offset = pframe.y_offset - 30;
+
+        local bridge = LibStub("LibCombatAurasBridge-0.1", true);
+        if bridge and bridge:IsAvailable() then
+            local use_btn = CreateFrame("CheckButton", "__sc_frame_aura_bridge", pframe, "ChatConfigCheckButtonTemplate");
+            use_btn:SetPoint("TOPLEFT", pframe, 0, pframe.y_offset);
+            local use_txt = getglobal(use_btn:GetName()..'Text');
+            use_txt:SetText(L["Use LibCombatAurasBridge"]);
+            use_btn.tooltip = L["Tracks more buffs in combat. Experimental, needs a reload."];
+            local reload_btn = ui.small_button(pframe, L["Reload"]);
+            reload_btn:SetPoint("LEFT", use_txt, "RIGHT", 10, 0);
+            reload_btn:SetScript("OnClick", ReloadUI);
+            local status = pframe:CreateFontString(nil, "OVERLAY");
+            status:SetFontObject(GameFontNormalSmall);
+            status:SetTextColor(1.0, 0.5, 0.25);
+            local options_btn = ui.small_button(pframe, L["Options"]);
+            options_btn:SetPoint("LEFT", status, "RIGHT", 10, 0);
+            options_btn:SetScript("OnClick", function()
+                bridge:OpenOptions();
+            end);
+            use_btn.options_button = options_btn;
+            local function refresh()
+                local used = __sc_p_acc and __sc_p_acc.use_combat_auras_bridge;
+                use_btn:SetChecked(used);
+                reload_btn:SetShown(bridge:IsReloadNeeded());
+                status:ClearAllPoints();
+                status:SetPoint("LEFT", reload_btn:IsShown() and reload_btn or use_txt, "RIGHT", 10, 0);
+                local state, reason = bridge:GetStatus();
+                if not used then
+                    status:SetText("");
+                elseif state == "stopped" then
+                    status:SetText(L["Stopped: Cooldown Manager turned off"]);
+                elseif state == "off" then
+                    status:SetText(L["LibCombatAurasBridge is off"]);
+                elseif state == "inactive" and reason then
+                    status:SetText(string.format(L["Not active: %s"], reason));
+                else
+                    status:SetText("");
+                end
+            end
+            use_btn:HookScript("OnShow", refresh);
+            use_btn:SetScript("OnClick", function(self)
+                local used = self:GetChecked() and true or false;
+                __sc_p_acc.use_combat_auras_bridge = used;
+                bridge:SetUsed("SpellCoda", used);
+            end);
+            bridge.RegisterCallback(use_btn, "StatusChanged", refresh);
+            refresh();
+            pframe.y_offset = pframe.y_offset - 25;
+        end
+    end
+
     make_divider(pframe);
     pframe.y_offset = pframe.y_offset - 10;
     f_txt = pframe:CreateFontString(nil, "OVERLAY");
@@ -177,6 +290,7 @@ local function create_sw_ui_settings_frame(pframe)
                         end
                     end
                 end
+                sc.buffs.buff_tables_changed();
             end
         },
         {

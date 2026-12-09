@@ -104,8 +104,8 @@ unique_buffs = nil;
 unique_target_buffs = nil;
 
 local aura_getters = {
-    { get = C_UnitAuras.GetBuffDataByIndex, filter = "HELPFUL" },
-    { get = C_UnitAuras.GetDebuffDataByIndex, filter = "HARMFUL" },
+    { get = C_UnitAuras.GetBuffDataByIndex, filter = "HELPFUL", harmful = false },
+    { get = C_UnitAuras.GetDebuffDataByIndex, filter = "HARMFUL", harmful = true },
 };
 local should_auras_be_secret = C_Secrets and C_Secrets.ShouldAurasBeSecret;
 local tracks_expiry = should_auras_be_secret ~= nil;
@@ -215,11 +215,11 @@ local function restricted_form_buffs(loadout)
     end
 end
 
--- buffs tracked in blizzard's cooldown manager stay known while restricted: its viewers read our own auras on
--- player and target untainted and leave plain isActive / auraDataUnit on their item frames
-local cdm_viewers = { "BuffIconCooldownViewer", "BuffBarCooldownViewer" };
--- cooldown id -> { player = ids, hostile = ids, friendly = ids } of our buffs, false when it has none
-local cdm_candidates = {};
+-- auras the cooldown manager follows stay known while restricted
+local bridge = LibStub("LibCombatAurasBridge-0.1", true);
+local bridge_available = bridge and bridge:IsAvailable();
+-- an entry's spells -> { player = ids, hostile = ids, friendly = ids } of our buffs, false when it has none
+local cdm_candidates = setmetatable({}, { __mode = "k" });
 -- spell id -> time of our last cast, picks the rank of an item linking several
 local cdm_last_cast = {};
 -- entries of our own buffs per count, shared between reads and never changed
@@ -233,8 +233,11 @@ local cast_stacks_time = {};
 local own_lnames = {};
 local cdm_present = { player = {}, target = {} };
 local cdm_absent = { player = {}, target = {} };
+-- our own auras, true when harmful: the cooldown manager sees only helpful ones on us and a friendly target, only
+-- harmful ones on a hostile target
+local harmful_auras = {};
 
-if client_matches(client_flags.forever) and C_CooldownViewer then
+if bridge_available then
     for id, info in pairs(sc.aura_info) do
         if info.stack_cast then
             local unit = (sc.class_buffs[id] or sc.player_buffs[id]) and "player" or
@@ -246,13 +249,10 @@ if client_matches(client_flags.forever) and C_CooldownViewer then
         end
     end
     local f = CreateFrame("Frame");
-    f:RegisterEvent("SPELLS_CHANGED");
     f:RegisterEvent("PLAYER_TARGET_CHANGED");
     f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player");
     f:SetScript("OnEvent", function(_, event, _, _, spell_id)
-        if event == "SPELLS_CHANGED" then
-            wipe(cdm_candidates);
-        elseif event == "PLAYER_TARGET_CHANGED" then
+        if event == "PLAYER_TARGET_CHANGED" then
             -- the new target's stacks are not known
             for id, unit in pairs(stack_aura_units) do
                 if unit == "target" then
@@ -274,43 +274,45 @@ if client_matches(client_flags.forever) and C_CooldownViewer then
     end);
 end
 
-local function cdm_candidates_of(cooldown_id)
-    local c = cdm_candidates[cooldown_id];
+local function cdm_candidates_of(spells)
+    local c = cdm_candidates[spells];
     if c ~= nil then
         return c;
     end
     c = false;
-    local info = C_CooldownViewer.GetCooldownViewerCooldownInfo(cooldown_id);
-    if info then
-        local ids = {};
-        for _, id in pairs({ info.spellID, info.overrideSpellID, info.overrideTooltipSpellID }) do
-            ids[#ids + 1] = id;
+    local lists = { player = {}, hostile = {}, friendly = {} };
+    for _, id in ipairs(spells) do
+        if sc.class_buffs[id] or sc.player_buffs[id] then
+            table.insert(lists.player, id);
         end
-        for _, id in ipairs(info.linkedSpellIDs or {}) do
-            ids[#ids + 1] = id;
+        if sc.hostile_buffs[id] then
+            table.insert(lists.hostile, id);
         end
-        local lists = { player = {}, hostile = {}, friendly = {} };
-        local seen = {};
-        for _, id in ipairs(ids) do
-            if not is_secret(id) and not seen[id] then
-                seen[id] = true;
-                if sc.class_buffs[id] or sc.player_buffs[id] then
-                    table.insert(lists.player, id);
-                end
-                if sc.hostile_buffs[id] then
-                    table.insert(lists.hostile, id);
-                end
-                if sc.friendly_buffs[id] then
-                    table.insert(lists.friendly, id);
-                end
-            end
-        end
-        if #lists.player + #lists.hostile + #lists.friendly > 0 then
-            c = lists;
+        if sc.friendly_buffs[id] then
+            table.insert(lists.friendly, id);
         end
     end
-    cdm_candidates[cooldown_id] = c;
+    if #lists.player + #lists.hostile + #lists.friendly > 0 then
+        c = lists;
+    end
+    cdm_candidates[spells] = c;
     return c;
+end
+
+local function register_aura_bridge()
+    if not bridge_available then
+        return;
+    end
+    bridge:SetDebug(__spellcoda_debug__);
+    bridge:Register("SpellCoda", {
+        account = __sc_p_acc.combat_auras_bridge,
+        character = __sc_p_char.combat_auras_bridge,
+        used = __sc_p_acc.use_combat_auras_bridge,
+    });
+end
+
+local function buff_tables_changed()
+    wipe(cdm_candidates);
 end
 
 local function remove_buff(loadout, unit, id)
@@ -439,11 +441,11 @@ local function cdm_rank(kept, ids)
     return nil;
 end
 
-local function cdm_apply(loadout, unit)
+local function cdm_apply(loadout, unit, harmful)
     local kept = loadout.dynamic_buffs[unit];
     for _, ids in ipairs(cdm_absent[unit]) do
         for _, id in ipairs(ids) do
-            if kept[id] and kept[id].player_owned then
+            if kept[id] and kept[id].player_owned and (harmful_auras[id] or false) == harmful then
                 remove_buff(loadout, unit, id);
             end
         end
@@ -452,17 +454,20 @@ local function cdm_apply(loadout, unit)
         local id = cdm_rank(kept, ids);
         if id then
             add_own_buff(loadout, unit, id);
+            if harmful_auras[id] == nil then
+                harmful_auras[id] = harmful;
+            end
         end
     end
 end
 
 -- stacks from our own casts on the auras the cooldown manager shows active; an inactive item resets the count, unless
 -- a cast came within the last second (its aura may not be on the item yet)
-local function apply_cast_stacks(loadout, unit)
+local function apply_cast_stacks(loadout, unit, harmful)
     local now = GetTime();
     for _, ids in ipairs(cdm_absent[unit]) do
         for _, id in ipairs(ids) do
-            if cast_stacks[id] and now - (cast_stacks_time[id] or 0) > 1 then
+            if cast_stacks[id] and now - (cast_stacks_time[id] or 0) > 1 and (harmful_auras[id] or false) == harmful then
                 cast_stacks[id] = 0;
             end
         end
@@ -496,38 +501,32 @@ local function cdm_restricted_buffs(loadout)
     for _, t in pairs(cdm_absent) do
         wipe(t);
     end
-    for _, name in ipairs(cdm_viewers) do
-        local viewer = _G[name];
-        if viewer and viewer.itemFramePool and viewer:IsVisible() then
-            for item in viewer.itemFramePool:EnumerateActive() do
-                local cooldown_id, active, unit = item.cooldownID, item.isActive, item.auraDataUnit;
-                if cooldown_id and not any_secret(cooldown_id, active, unit) then
-                    local c = cdm_candidates_of(cooldown_id);
-                    if c then
-                        local target_ids = target_list and c[target_list];
-                        if not active then
-                            table.insert(cdm_absent.player, c.player);
-                            if target_ids then
-                                table.insert(cdm_absent.target, target_ids);
-                            end
-                        elseif unit == "player" then
-                            table.insert(cdm_present.player, c.player);
-                        elseif unit == "target" then
-                            table.insert(cdm_absent.player, c.player);
-                            if target_ids then
-                                table.insert(cdm_present.target, target_ids);
-                            end
-                        end
-                    end
+    local entries, n = bridge:ReadAuras();
+    for i = 1, n do
+        local e = entries[i];
+        local c = cdm_candidates_of(e.spells);
+        if c then
+            local target_ids = target_list and c[target_list];
+            if not e.active then
+                table.insert(cdm_absent.player, c.player);
+                if target_ids then
+                    table.insert(cdm_absent.target, target_ids);
+                end
+            elseif e.unit == "player" then
+                table.insert(cdm_present.player, c.player);
+            elseif e.unit == "target" then
+                table.insert(cdm_absent.player, c.player);
+                if target_ids then
+                    table.insert(cdm_present.target, target_ids);
                 end
             end
         end
     end
-    cdm_apply(loadout, "player");
-    apply_cast_stacks(loadout, "player");
+    cdm_apply(loadout, "player", false);
+    apply_cast_stacks(loadout, "player", false);
     if target_list then
-        cdm_apply(loadout, "target");
-        apply_cast_stacks(loadout, "target");
+        cdm_apply(loadout, "target", target_list == "hostile");
+        apply_cast_stacks(loadout, "target", target_list == "hostile");
     end
 end
 
@@ -686,7 +685,7 @@ local function detect_buffs(loadout, prev)
     if should_auras_be_secret and should_auras_be_secret() then
         -- dropping buffs leaves the cooldown manager's and the form, apply_snapshot_deltas takes the snapshot buffs
         -- out of the sheet stats
-        local mode = sc.config.settings.loadout_combat_unseen_buffs;
+        local mode = __sc_p_acc.combat_unseen_buffs;
         if mode ~= unseen_buffs.drop then
             for _, k in ipairs(units) do
                 keep_restricted_buffs(loadout, prev, k, mode == unseen_buffs.expire);
@@ -697,7 +696,7 @@ local function detect_buffs(loadout, prev)
         end
         wipe(own_casts);
         player_died = false;
-        if C_CooldownViewer then
+        if bridge_available and __sc_p_acc.use_combat_auras_bridge then
             cdm_restricted_buffs(loadout);
         end
         restricted_form_buffs(loadout);
@@ -745,6 +744,9 @@ local function detect_buffs(loadout, prev)
                     if not is_secret(spell_id) and not suppressed_in_raid(spell_id) then
                         -- player owned takes priority
                         local player_owned = is_player_owned(aura);
+                        if player_owned then
+                            harmful_auras[spell_id] = getter.harmful;
+                        end
                         if not v[spell_id] or player_owned then
                             local buff_info = { count = aura.applications, id = spell_id, player_owned = player_owned };
                             v[spell_id] = buff_info;
@@ -996,5 +998,7 @@ buffs_export.apply_fake_buffs                   = apply_fake_buffs;
 buffs_export.get_buff                           = get_buff;
 buffs_export.get_buff_by_lname                  = get_buff_by_lname;
 buffs_export.post_login_load                    = post_login_load;
+buffs_export.buff_tables_changed                = buff_tables_changed;
+buffs_export.register_aura_bridge               = register_aura_bridge;
 
 sc.buffs = buffs_export;

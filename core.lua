@@ -361,6 +361,7 @@ local event_dispatch = {
     ["ADDON_LOADED"] = function(_, arg)
         if arg == "SpellCoda" then
             load_config();
+            sc.buffs.register_aura_bridge();
             load_localization();
             if client_matches(client_flags.forever) then
                 sc.ui.init_spellbook_tab();

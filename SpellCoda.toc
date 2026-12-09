@@ -17,12 +17,13 @@
 ## IconTexture: Interface\Icons\spell_fire_elementaldevastation
 ## SavedVariablesPerCharacter: __sc_p_char
 ## SavedVariables: __sc_p_acc
-## OptionalDeps: LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDBIcon-1.0, !LibUIDropDownMenu
+## OptionalDeps: LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDBIcon-1.0, !LibUIDropDownMenu, LibCombatAurasBridge
 
 lib/LibStub/LibStub.lua
 lib/CallbackHandler-1.0/CallbackHandler-1.0.xml
 lib/LibDataBroker-1.1/LibDataBroker-1.1.lua
 lib/LibDBIcon-1.0/lib.xml
+lib/LibCombatAurasBridge/LibCombatAurasBridge-0.1.lua
 lib/LibUIDropDownMenu/LibUIDropDownMenu.xml
 
 generated/[Game]/defs.lua
