@@ -286,7 +286,7 @@ elseif sc.class == sc.classes.shaman then
     };
 
     sc.friendly_buffs[lookups.healing_way] = {
-        {"ability", "vuln_mod", 0.01*sc.dummies[lookups.healing_way][1][1], {spids.healing_wave}, sc.aura_flags.mul, -1},
+        {"ability", "vuln_mod", 0.01*sc.dummy_values.healing_way_pct, {spids.healing_wave}, sc.aura_flags.mul, -1},
     };
 
     -- THREAT

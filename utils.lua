@@ -345,44 +345,21 @@ local function class_misc_count(effects, counter)
     return bit.band(bit.rshift(effects.raw.class_misc, 8 * counter), 255);
 end
 
-local dummy_min_idx = 1;
-local dummy_max_idx = 2;
-local dummy_iid_idx = 3;
-local dummy_curve_idx = 4;
-local function dummy_value(dummy_id, iid, pts)
-    local dummy = sc.dummies[dummy_id];
-    if dummy then
-        for _, v in pairs(dummy) do
-            if v[dummy_iid_idx] == iid then
-                local curve_id = v[dummy_curve_idx];
-                if not curve_id then
-                    return v[dummy_min_idx];
-                end
-                if not pts then
-                    if __spellcoda_debug__ then
-                        print("Dummy has curve id but no pts given, spell id:", dummy_id, " iid:", iid, " curve id:", curve_id);
-                    end
-                    return 0;
-                end
-                return curve_value(pts, curve_id);
-            end
+local function dummy(name, pts)
+    local v = sc.dummy_values[name];
+    if type(v) == "table" then
+        if pts == 0 then
+            return 0;
         end
+        v = v[pts];
     end
-    if __spellcoda_debug__ then
-        print("Missing dummy value for spell id:", dummy_id, " iid:", iid);
-
-    end
-    return 0;
-end
-
-local function talent_dummy_value(name, iid, pts)
-    if pts == 0 then
+    if not v then
+        if __spellcoda_debug__ then
+            print("SpellCoda: Missing dummy value:", name, " pts:", pts);
+        end
         return 0;
     end
-    if sc.talent_ranks then
-        return dummy_value(sc.talent_ranks[sc.talent_idx[name]][pts], iid);
-    end
-    return dummy_value(sc.lookups[name], iid, pts);
+    return v;
 end
 
 local function write_item_info_from_link(info, link)
@@ -545,8 +522,7 @@ utils.add_threat_mod_all_ranks      = add_threat_mod_all_ranks;
 utils.alias_all_ranks               = alias_all_ranks;
 utils.spell_lname                   = spell_lname;
 utils.curve_value                   = curve_value;
-utils.dummy_value                   = dummy_value;
-utils.talent_dummy_value            = talent_dummy_value;
+utils.dummy                         = dummy;
 utils.class_misc_one                = class_misc_one;
 utils.class_misc_count              = class_misc_count;
 utils.assign_color_tag              = assign_color_tag;

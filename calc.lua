@@ -21,7 +21,7 @@ local spell_cast_time                               = sc.utils.spell_cast_time;
 local best_rank_by_lvl                              = sc.utils.best_rank_by_lvl;
 local spell_lname                                   = sc.utils.spell_lname;
 local highest_learned_rank                          = sc.utils.highest_learned_rank;
-local dummy_value                                   = sc.utils.dummy_value;
+local dummy                                         = sc.utils.dummy;
 local combat_ratings                                = sc.utils.combat_ratings;
 local client_matches                                = sc.utils.client_matches;
 local client_flags                                  = sc.client_flags;
@@ -1633,7 +1633,7 @@ function on_hit.chance(proc, proc_id, count, is_any, ctx, effects)
         p = 0.01 * sc.utils.curve_value(count, proc.chance_curve);
     end
     if p and proc.poison then
-        p = p + 0.01 * sc.utils.talent_dummy_value("improved_poisons", 0, talent_pts(effects, talent_idx.improved_poisons));
+        p = p + 0.01 * dummy("improved_poisons_chance", talent_pts(effects, talent_idx.improved_poisons));
     end
     if not p then
         local ppm = proc.ppm;
@@ -1763,8 +1763,8 @@ local function bear_crit_rage(loadout, effects)
     if pts == 0 then
         return 0.0;
     end
-    local chance = (lookups.blood_frenzy and 0.01 * dummy_value(lookups.blood_frenzy, 0, pts)) or 0.5 * pts;
-    return chance * 0.1 * dummy_value(16959, 0);
+    local chance = (sc.dummy_values.blood_frenzy_chance and 0.01 * dummy("blood_frenzy_chance", pts)) or 0.5 * pts;
+    return chance * 0.1 * dummy("primal_fury_rage");
 end
 
 local class_stats_spell = (function()
@@ -1786,7 +1786,7 @@ local class_stats_spell = (function()
                                  bit_bor(effect_flags.is_periodic, effect_flags.triggers_on_crit, effect_flags.use_flat),
                                  1.0,
                                  spell_lname(lookups.deep_wounds or sc.talent_ranks[talent_idx.deep_wounds][pts]),
-                                 ((lookups.deep_wounds and 0.01 * dummy_value(lookups.deep_wounds, 0, pts)) or 0.2 * pts) * dmg,
+                                 ((sc.dummy_values.deep_wounds_pct and 0.01 * dummy("deep_wounds_pct", pts)) or 0.2 * pts) * dmg,
                                  4,
                                  3);
             end
@@ -1801,9 +1801,9 @@ local class_stats_spell = (function()
         return function(anycomp, bid, stats, spell, loadout, effects)
             local pts = talent_pts(effects, talent_idx.relentless_strikes);
             if pts ~= 0 and bit_band(spell.flags, finishing_move_flags) ~= 0 then
-                local chance = (lookups.relentless_strikes and 0.01 * dummy_value(lookups.relentless_strikes, 0, pts)) or 0.2;
+                local chance = (sc.dummy_values.relentless_strikes_chance and 0.01 * dummy("relentless_strikes_chance", pts)) or 0.2;
                 stats.resource_refund_mul_hit = stats.resource_refund_mul_hit +
-                    math_min(1.0, chance * stats.combo_pts) * dummy_value(14181, 0);
+                    math_min(1.0, chance * stats.combo_pts) * dummy("relentless_strikes_energy");
             end
         end
     elseif class == classes.priest then
@@ -1844,13 +1844,13 @@ local class_stats_spell = (function()
                             effect_flags.is_periodic,
                             1.0,
                             spell_lname(lookups.t2_priest_healer_6p),
-                            0.01*dummy_value(lookups.t2_priest_healer_6p, 0),
+                            0.01*dummy("t2_priest_healer_6p_pct"),
                             5,
                             3
                         );
                     elseif bid == spids.penance then
                         local lname = spell_lname(lookups.t2_priest_healer_6p);
-                        local val = 0.01*dummy_value(lookups.t2_priest_healer_6p, 0);
+                        local val = 0.01*dummy("t2_priest_healer_6p_pct");
                         add_extra_effect(stats, effect_flags.is_periodic, 1.0, lname, val, 5, 3 );
                         add_extra_effect(
                             stats,
@@ -1890,7 +1890,7 @@ local class_stats_spell = (function()
                 -- ignite
                 local pts = talent_pts(effects, talent_idx.ignite);
                 if pts ~= 0 and spell.direct and spell.direct.school1 == schools.fire then
-                    local ignite = (lookups.ignite and 0.01*dummy_value(lookups.ignite, 0, pts)) or pts*0.08;
+                    local ignite = (sc.dummy_values.ignite_pct and 0.01*dummy("ignite_pct", pts)) or pts*0.08;
                     local double_dip = 1.0;
                     if sc.mechanics.ignite_double_dips then
                         double_dip = stats.spell_dmg_mod_mul *
@@ -2995,7 +2995,7 @@ local function spell_info(info, spell, stats, loadout, effects, eval_flags, spel
         talent_pts(effects, talent_idx.combat_potency) ~= 0 then
         info.power_per_swing = 0;
         if bit_band(eval_flags, evaluation_flags.isolate_oh) ~= 0 then
-            info.power_per_swing = stats.hit * 0.2 * talent_pts(effects, talent_idx.combat_potency) * dummy_value(35542, 0);
+            info.power_per_swing = stats.hit * 0.2 * talent_pts(effects, talent_idx.combat_potency) * dummy("combat_potency_energy");
         end
         info.power_per_sec = (stats.cast_time ~= 0 and info.power_per_swing / stats.cast_time) or 0;
     else

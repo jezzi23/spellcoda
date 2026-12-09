@@ -235,7 +235,7 @@ elseif sc.class == sc.classes.shaman then
     };
 
     sc.friendly_buffs[lookups.healing_way] = {
-        {"ability", "vuln_mod", 0.01*sc.dummies[lookups.healing_way][1][1], {spids.healing_wave}, sc.aura_flags.mul, -1},
+        {"ability", "vuln_mod", 0.01*sc.dummy_values.healing_way_pct, {spids.healing_wave}, sc.aura_flags.mul, -1},
     };
 
     -- THREAT
@@ -418,9 +418,9 @@ elseif sc.class == sc.classes.warrior then
     });
 elseif sc.class == sc.classes.hunter then
 
-    for _, talent_id in pairs(talent_ranks[talent_idx.focused_fire]) do
+    for rank, talent_id in pairs(talent_ranks[talent_idx.focused_fire]) do
         local flags = bit.bor(sc.aura_flags.mul, sc.aura_flags.requires_pet);
-        local value = 0.01*sc.dummies[talent_id][1][1];
+        local value = 0.01*sc.dummy_values.focused_fire_pct[rank];
         sc.talent_effects[talent_id] = {
             {"by_school", "dmg_mod", value, {1, 2, 3, 4, 5, 6, 7}, flags, -1},
             {"raw", "phys_mod", value, nil, flags, -1},

@@ -15,7 +15,7 @@ local config                                        = sc.config;
 local auto_attack_spell_id                          = sc.auto_attack_spell_id;
 
 local spell_lname                                   = sc.utils.spell_lname;
-local dummy_value                                   = sc.utils.dummy_value;
+local dummy                                         = sc.utils.dummy;
 
 local num_set_pieces                                = sc.equipment.num_set_pieces;
 local has_enchant                                   = sc.equipment.has_enchant;
@@ -72,7 +72,7 @@ local class_stats_spell = (function()
                         bit.bor(effect_flags.is_periodic, effect_flags.triggers_on_crit, effect_flags.should_track_crit_mod),
                         1.0,
                         spell_lname(lookups.fanaticism),
-                        0.01*dummy_value(lookups.fanaticism, 1),
+                        0.01*dummy("fanaticism_pct"),
                         4,
                         3
                         );
@@ -82,7 +82,7 @@ local class_stats_spell = (function()
                         effect_flags.is_periodic,
                         1.0,
                         spell_lname(lookups.sacred_shield),
-                        0.01*dummy_value(lookups.sacred_shield, 2),
+                        0.01*dummy("sacred_shield_pct"),
                         12,
                         1);
                 end
@@ -115,7 +115,7 @@ local class_stats_spell = (function()
                             aegis_flags,
                             1.0,
                             spell_lname(lookups.divine_aegis),
-                            0.01*dummy_value(lookups.divine_aegis, 0)
+                            0.01*dummy("divine_aegis_pct")
                         );
                         if bid == spids.penance then
                             aegis_flags = bit.bor(aegis_flags, effect_flags.base_on_periodic_effect, effect_flags.is_periodic, effect_flags.shares_periodic_type);
@@ -123,7 +123,7 @@ local class_stats_spell = (function()
                                 aegis_flags,
                                 1.0,
                                 spell_lname(lookups.divine_aegis),
-                                0.01*dummy_value(lookups.divine_aegis, 0)
+                                0.01*dummy("divine_aegis_pct")
                             );
                         end
                     end
@@ -144,7 +144,7 @@ local class_stats_spell = (function()
 
             if num_set_pieces(effects, 1816) >= 2 and spell.direct and get_buff(loadout, "player", lookups.water_shield, true) then
 
-                stats.resource_refund_mul_crit = stats.resource_refund_mul_crit + 0.01*dummy_value(408511, 0) * loadout.resources_max[powers.mana];
+                stats.resource_refund_mul_crit = stats.resource_refund_mul_crit + 0.01*dummy("water_shield_mana_pct") * loadout.resources_max[powers.mana];
             end
             if has_enchant(effects, lookups.rune_overload) and
                    (bid == spids.chain_heal or
@@ -156,7 +156,7 @@ local class_stats_spell = (function()
                 sc.calc.add_extra_effect(
                     stats,
                     0,
-                    2*0.01*dummy_value(lookups.lightning_overload, 0),
+                    2*0.01*dummy("lightning_overload_chance"),
                     spell_lname(lookups.lightning_overload),
                     0.5
                 );
@@ -173,7 +173,7 @@ local class_stats_spell = (function()
                         bit.bor(effect_flags.triggers_on_crit, effect_flags.should_track_crit_mod),
                         1.0,
                         spell_lname(lookups.ancestral_awakening),
-                        0.01*dummy_value(lookups.ancestral_awakening, 0)
+                        0.01*dummy("ancestral_awakening_pct")
                     );
                 end
             end
@@ -192,7 +192,7 @@ local class_stats_spell = (function()
                         effect_flags.is_periodic,
                         1.0,
                         spell_lname(lookups.t2_mage_damage_6p),
-                        0.01*dummy_value(lookups.t2_mage_damage_6p, 0),
+                        0.01*dummy("t2_mage_damage_6p_pct"),
                         4,
                         2);
                 end
@@ -208,7 +208,7 @@ local class_stats_spell = (function()
                 -- shatter against frozen targets, class_misc tracks freeze effects
                 if effects.raw.class_misc > 0 then
                     if bid == spids.ice_lance then
-                        stats.target_vuln_mod_mul = stats.target_vuln_mod_mul * 0.01 * dummy_value(400640, 1);
+                        stats.target_vuln_mod_mul = stats.target_vuln_mod_mul * 0.01 * dummy("ice_lance_frozen_pct");
                     end
                     stats.extra_crit = talent_pts(effects, talent_idx.shatter) * 0.1;
                 end
@@ -245,7 +245,7 @@ local class_stats_spell = (function()
                     if spell.direct or bid == spids.swiftmend then
                         add_extra_effect(stats,
                                          bit.bor(effect_flags.triggers_on_crit, effect_flags.should_track_crit_mod),
-                                         1.0, spell_lname(lookups.living_seed), 0.01 * dummy_value(lookups.living_seed, 0));
+                                         1.0, spell_lname(lookups.living_seed), 0.01 * dummy("living_seed_pct"));
                     end
                 end
                 if bid == spids.nourish and
@@ -263,7 +263,7 @@ local class_stats_spell = (function()
                             bit.bor(effect_flags.triggers_on_crit, effect_flags.should_track_crit_mod),
                             1.0,
                             spell_lname(lookups.taq_druid_restoration_4p),
-                            0.01*dummy_value(lookups.taq_druid_restoration_4p, 0));
+                            0.01*dummy("taq_druid_restoration_4p_pct"));
                 end
             else
                 if num_set_pieces(effects, 1838) >= 4 and
@@ -273,7 +273,7 @@ local class_stats_spell = (function()
                             bit.bor(effect_flags.is_periodic, effect_flags.triggers_on_crit, effect_flags.should_track_crit_mod),
                             1.0,
                             spell_lname(lookups.taq_druid_feral_4p),
-                            0.01*dummy_value(lookups.taq_druid_feral_4p, 0),
+                            0.01*dummy("taq_druid_feral_4p_pct"),
                             4,
                             1
                             );
@@ -398,7 +398,7 @@ local function white_swing_rage(stats, dmg, wpn_speed, oh, loadout, effects)
     end
     local rage = 7.5 * dmg / (0.0091107836 * lvl * lvl + 3.225598133 * lvl + 4.2652911);
     if class == classes.warrior then
-        rage = rage + stats.hit * 0.08 * talent_pts(effects, talent_idx.unbridled_wrath) * 0.1 * dummy_value(12964, 0);
+        rage = rage + stats.hit * 0.08 * talent_pts(effects, talent_idx.unbridled_wrath) * 0.1 * dummy("unbridled_wrath_rage");
     end
     return rage;
 end

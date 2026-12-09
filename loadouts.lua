@@ -1551,7 +1551,11 @@ local function apply_effect(effects, spid, auras, forced, stacks, undo, player_o
             end
             local base;
             if rank and aura[curve_idx] then
-                base = sc.curves[aura[curve_idx]][rank] * aura[scale_idx];
+                local curve = aura[curve_idx];
+                if type(curve) ~= "table" then
+                    curve = sc.curves[curve];
+                end
+                base = curve[rank] * aura[scale_idx];
             else
                 base = aura[value_idx];
                 if aura[per_lvl_idx] then

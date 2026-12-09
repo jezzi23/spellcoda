@@ -15,8 +15,7 @@ local config                                        = sc.config;
 local auto_attack_spell_id                          = sc.auto_attack_spell_id;
 
 local spell_lname                                   = sc.utils.spell_lname;
-local dummy_value                                   = sc.utils.dummy_value;
-local talent_dummy_value                            = sc.utils.talent_dummy_value;
+local dummy                                         = sc.utils.dummy;
 local class_misc_count                              = sc.utils.class_misc_count;
 
 local num_set_pieces                                = sc.equipment.num_set_pieces;
@@ -39,8 +38,8 @@ mechanics.haste_reduces_gcd = true;
 mechanics.gcd_uses_cast_haste = true;
 
 local function unbridled_wrath_rage(effects)
-    return 0.01 * talent_dummy_value("unbridled_wrath", 0, talent_pts(effects, talent_idx.unbridled_wrath)) *
-        0.1 * dummy_value(12964, 0);
+    return 0.01 * dummy("unbridled_wrath_chance", talent_pts(effects, talent_idx.unbridled_wrath)) *
+        0.1 * dummy("unbridled_wrath_rage");
 end
 
 local class_stats_spell = (function()
@@ -64,7 +63,7 @@ local class_stats_spell = (function()
                 pts = talent_pts(effects, talent_idx.boundless_light);
                 if pts ~= 0 and bid == spids.holy_shock and
                     not get_buff(loadout, loadout.friendly_towards, spids.oath_of_light, false, true) then
-                    stats.extra_crit = stats.extra_crit + 0.01 * dummy_value(lookups.boundless_light, 0, pts);
+                    stats.extra_crit = stats.extra_crit + 0.01 * dummy("boundless_light_crit", pts);
                 end
             end
         end
@@ -75,13 +74,13 @@ local class_stats_spell = (function()
         return function(anycomp, bid, stats, spell, loadout, effects)
             if bid == spids.mutilate and effects.raw.class_misc ~= 0 then
                 -- class_misc counts poisons on the target
-                stats.target_vuln_mod_mul = stats.target_vuln_mod_mul * (1 + 0.01 * dummy_value(bid, 3));
+                stats.target_vuln_mod_mul = stats.target_vuln_mod_mul * (1 + 0.01 * dummy("mutilate_poisoned_pct"));
             end
             if effects.raw.wpn_subclass_mh == 15 then
                 if bid == spids.ghostly_strike then
-                    stats.base_mod = stats.base_mod * dummy_value(bid, 3) / dummy_value(bid, 0);
+                    stats.base_mod = stats.base_mod * dummy("ghostly_strike_dagger_weapon_pct") / dummy("ghostly_strike_weapon_pct");
                 elseif bid == spids.hemorrhage then
-                    stats.base_mod = stats.base_mod * dummy_value(bid, 4) / dummy_value(bid, 3);
+                    stats.base_mod = stats.base_mod * dummy("hemorrhage_dagger_weapon_pct") / dummy("hemorrhage_weapon_pct");
                 end
             end
         end
@@ -97,7 +96,7 @@ local class_stats_spell = (function()
             if bit.band(spell_flags.heal, spell.flags) ~= 0 then
                 local pts = talent_pts(effects, talent_idx.divine_aegis);
                 if pts ~= 0 and spell.direct then
-                    local aegis = 0.01*dummy_value(lookups.divine_aegis, 0, pts);
+                    local aegis = 0.01*dummy("divine_aegis_pct", pts);
                     local aegis_flags = bit.bor(effect_flags.triggers_on_crit, effect_flags.should_track_crit_mod);
                     add_extra_effect(stats,
                         aegis_flags,
@@ -117,23 +116,23 @@ local class_stats_spell = (function()
                 end
                 pts = talent_pts(effects, talent_idx.renewed_hope);
                 if pts ~= 0 and renewed_hope_heals[bid] and get_buff(loadout, loadout.friendly_towards, lookups.weakened_soul) then
-                    stats.extra_crit = stats.extra_crit + 0.01 * dummy_value(lookups.renewed_hope, 0, pts);
+                    stats.extra_crit = stats.extra_crit + 0.01 * dummy("renewed_hope_crit", pts);
                 end
             elseif bid == spids.smite or bid == spids.penance then
                 local pts = talent_pts(effects, talent_idx.power_in_light);
                 if pts ~= 0 and effects.raw.class_misc > 0 then
                     stats.target_vuln_mod_mul =
-                        stats.target_vuln_mod_mul * (1 + 0.01 * dummy_value(lookups.power_in_light, 0, pts));
+                        stats.target_vuln_mod_mul * (1 + 0.01 * dummy("power_in_light_pct", pts));
                 end
             elseif bid == spids.shadow_word_death then
                 local pts = talent_pts(effects, talent_idx.early_demise);
-                if pts ~= 0 and loadout.enemy_hp_perc <= 0.01 * dummy_value(lookups.early_demise, 1) then
-                    stats.extra_crit = stats.extra_crit + 0.01 * dummy_value(lookups.early_demise, 0, pts);
+                if pts ~= 0 and loadout.enemy_hp_perc <= 0.01 * dummy("early_demise_health_pct") then
+                    stats.extra_crit = stats.extra_crit + 0.01 * dummy("early_demise_crit", pts);
                 end
             elseif bid == spids.mind_flay then
                 local pts = talent_pts(effects, talent_idx.improved_mind_flay);
                 if pts ~= 0 then
-                    local growth = 1 + 0.01 * dummy_value(lookups.improved_mind_flay, 0, pts);
+                    local growth = 1 + 0.01 * dummy("improved_mind_flay_pct", pts);
                     local ticks = math.floor(spell.periodic.dur / spell.periodic.tick_time + 0.5);
                     stats.effect_mod_ot = stats.effect_mod_ot * (growth^ticks - 1) / ((growth - 1) * ticks);
                     stats.tick_growth = growth;
@@ -155,7 +154,7 @@ local class_stats_spell = (function()
                 spell.direct and
                 get_buff(loadout, "player", lookups.water_shield, true) then
 
-                stats.resource_refund_mul_crit = stats.resource_refund_mul_crit + 0.01*dummy_value(408511, 0) * loadout.resources_max[powers.mana];
+                stats.resource_refund_mul_crit = stats.resource_refund_mul_crit + 0.01*dummy("water_shield_mana_pct") * loadout.resources_max[powers.mana];
             end
             local overload_pts = talent_pts(effects, talent_idx.lightning_overload);
             if overload_pts ~= 0 and
@@ -164,7 +163,7 @@ local class_stats_spell = (function()
                 sc.calc.add_extra_effect(
                     stats,
                     0,
-                    0.01*dummy_value(lookups.lightning_overload, 0, overload_pts),
+                    0.01*dummy("lightning_overload_chance", overload_pts),
                     spell_lname(lookups.lightning_overload),
                     0.5
                 );
@@ -188,7 +187,7 @@ local class_stats_spell = (function()
                         effect_flags.is_periodic,
                         1.0,
                         spell_lname(lookups.t2_mage_damage_6p),
-                        0.01*dummy_value(lookups.t2_mage_damage_6p, 0),
+                        0.01*dummy("t2_mage_damage_6p_pct"),
                         4,
                         2);
                 end
@@ -199,13 +198,13 @@ local class_stats_spell = (function()
 
                 if bid == spids.arcane_wrath then
                     stats.extra_spell_power = stats.extra_spell_power +
-                        0.01*dummy_value(spids.arcane_wrath, 1) * (loadout.resources_max[powers.mana] + effects.raw.mana);
+                        0.01*dummy("arcane_wrath_mana_pct") * (loadout.resources_max[powers.mana] + effects.raw.mana);
                 end
 
                 local fire_power_pts = talent_pts(effects, talent_idx.fire_power);
                 if fire_power_pts ~= 0 and (anycomp.school1 == schools.fire or anycomp.school2 == schools.fire) then
                     stats.spell_dmg_mod_mul = stats.spell_dmg_mod_mul *
-                        (1 + 0.01 * dummy_value(lookups.fire_power, 0, fire_power_pts) *
+                        (1 + 0.01 * dummy("fire_power_pct", fire_power_pts) *
                          math.min(4, class_misc_count(effects, 1)));
                 end
 
@@ -213,10 +212,10 @@ local class_stats_spell = (function()
                 if class_misc_count(effects, 0) > 0 then
                     local pts = talent_pts(effects, talent_idx.shatter);
                     if pts > 0 then
-                        stats.extra_crit = 0.01*dummy_value(lookups.shatter, 0, pts);
+                        stats.extra_crit = 0.01*dummy("shatter_crit", pts);
                     end
                     if bid == spids.ice_lance then
-                        stats.target_vuln_mod_mul = stats.target_vuln_mod_mul * (1 + 0.01 * dummy_value(400640, 1));
+                        stats.target_vuln_mod_mul = stats.target_vuln_mod_mul * (1 + 0.01 * dummy("ice_lance_frozen_pct"));
                     end
                 end
             end
@@ -231,7 +230,7 @@ local class_stats_spell = (function()
                 local pts = talent_pts(effects, talent_idx.soul_siphon);
                 if pts ~= 0 then
                     stats.target_vuln_mod_mul = stats.target_vuln_mod_mul *
-                        (1 + 0.01 * dummy_value(lookups.soul_siphon, 0, pts) * math.min(3, effects.raw.class_misc));
+                        (1 + 0.01 * dummy("soul_siphon_pct", pts) * math.min(3, effects.raw.class_misc));
                 end
             end
             if bid ~= spids.searing_pain or loadout.pet_family == 0 then
@@ -241,9 +240,9 @@ local class_stats_spell = (function()
             if pts == 0 then
                 return;
             end
-            local brand_id, md_iid = lookups.demonic_brand_shadow, 2;
+            local brand_id, md_dummy = lookups.demonic_brand_shadow, "master_demonologist_shadow_pct";
             if loadout.pet_family == imp_family then
-                brand_id, md_iid = lookups.demonic_brand_fire, 0;
+                brand_id, md_dummy = lookups.demonic_brand_fire, "master_demonologist_fire_pct";
             end
             local brand = sc.desc_damage[brand_id];
             local school = brand.school;
@@ -251,11 +250,11 @@ local class_stats_spell = (function()
             local mul = effects.mul.by_school.vuln_mod[school];
             local unholy_pts = talent_pts(effects, talent_idx.unholy_power);
             if unholy_pts ~= 0 then
-                mul = mul * (1 + 0.01 * dummy_value(lookups.unholy_power, 0, unholy_pts));
+                mul = mul * (1 + 0.01 * dummy("unholy_power_pct", unholy_pts));
             end
             local md_pts = talent_pts(effects, talent_idx.master_demonologist);
             if md_pts ~= 0 and (loadout.pet_family == imp_family or loadout.pet_family == succubus_family) then
-                mul = mul * (1 + 0.01 * dummy_value(lookups.master_demonologist, md_iid, md_pts));
+                mul = mul * (1 + 0.01 * dummy(md_dummy, md_pts));
             end
 
             local sp = loadout.spell_dmg_by_school[school] + effects.by_school.sp_dmg_flat[school];
@@ -268,7 +267,7 @@ local class_stats_spell = (function()
             local max = (brand.max + scaled) * mul * (1 - avg_resi);
             add_extra_effect_own(stats, 1.0, spell_lname(lookups.demonic_brand), min, max, 1.5 * min, 1.5 * max,
                                  1.0 - crit, crit, school, 1.0, 0, 1.0,
-                                 dummy_value(lookups.demonic_brand, 1, pts), brand_flags);
+                                 dummy("demonic_brand_charges", pts), brand_flags);
         end
     elseif class == classes.druid then
         return function(anycomp, bid, stats, spell, loadout, effects)
@@ -287,7 +286,7 @@ local class_stats_spell = (function()
                         bit.bor(effect_flags.use_flat, effect_flags.flat_crits),
                         1.0,
                         spell_lname(lookups.bloom),
-                        0.01*dummy_value(lookups.bloom, 0)*spirit);
+                        0.01*dummy("bloom_pct")*spirit);
                 end
 
                 if num_set_pieces(effects, 1835) >= 4 and
@@ -297,12 +296,12 @@ local class_stats_spell = (function()
                             bit.bor(effect_flags.triggers_on_crit, effect_flags.should_track_crit_mod),
                             1.0,
                             spell_lname(lookups.taq_druid_restoration_4p),
-                            0.01*dummy_value(lookups.taq_druid_restoration_4p, 0));
+                            0.01*dummy("taq_druid_restoration_4p_pct"));
                 end
             else
                 local pts = talent_pts(effects, talent_idx.rend_and_tear);
                 if pts ~= 0 and anycomp.school1 == schools.physical and bid ~= sc.auto_attack_spell_id then
-                    local mul = 1 + 0.01 * dummy_value(lookups.rend_and_tear, 0, pts);
+                    local mul = 1 + 0.01 * dummy("rend_and_tear_pct", pts);
                     if class_misc_count(effects, 1) > 0 then
                         stats.effect_mod = stats.effect_mod * mul;
                     end
@@ -315,7 +314,7 @@ local class_stats_spell = (function()
                             bit.bor(effect_flags.is_periodic, effect_flags.triggers_on_crit, effect_flags.should_track_crit_mod),
                             1.0,
                             spell_lname(lookups.taq_druid_feral_4p),
-                            0.01*dummy_value(lookups.taq_druid_feral_4p, 0),
+                            0.01*dummy("taq_druid_feral_4p_pct"),
                             4,
                             1
                             );
@@ -347,7 +346,7 @@ elseif class == classes.mage then
             local pts = talent_pts(effects, talent_idx.arcane_shielding);
             local drain_mod = 0;
             if pts ~= 0 then
-                drain_mod = 0.01*dummy_value(lookups.arcane_shielding, 0, pts);
+                drain_mod = 0.01*dummy("arcane_shielding_pct", pts);
             end
             stats.cost = stats.cost + 2 * info.min_noncrit_if_hit1 * (1.0 + drain_mod);
         end,
@@ -575,7 +574,7 @@ local function white_swing_rage(stats, dmg, wpn_speed, oh, loadout, effects)
     local rage = rate * wpn_speed * (stats.hit + stats.crit);
     if class == classes.warrior then
         if oh then
-            rage = rage * (1.0 + 0.01 * talent_dummy_value("dual_wield_specialization", 1,
+            rage = rage * (1.0 + 0.01 * dummy("dual_wield_specialization_rage_pct",
                                                            talent_pts(effects, talent_idx.dual_wield_specialization)));
         end
         rage = rage + stats.hit * unbridled_wrath_rage(effects);

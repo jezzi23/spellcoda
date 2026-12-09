@@ -16,8 +16,7 @@ local config                                        = sc.config;
 local auto_attack_spell_id                          = sc.auto_attack_spell_id;
 
 local spell_lname                                   = sc.utils.spell_lname;
-local dummy_value                                   = sc.utils.dummy_value;
-local talent_dummy_value                            = sc.utils.talent_dummy_value;
+local dummy                                         = sc.utils.dummy;
 
 local num_set_pieces                                = sc.equipment.num_set_pieces;
 
@@ -77,7 +76,7 @@ local class_stats_spell = (function()
             local pts = talent_pts(effects, talent_idx.thrill_of_the_hunt);
             if pts ~= 0 and spell.direct and bit.band(spell.flags, spell_flags.requires_ranged_slot) ~= 0 then
                 stats.resource_refund_mul_crit = stats.resource_refund_mul_crit +
-                    0.01 * talent_dummy_value("thrill_of_the_hunt", 0, pts) * 0.4 * stats.original_base_cost;
+                    0.01 * dummy("thrill_of_the_hunt_chance", pts) * 0.4 * stats.original_base_cost;
             end
         end
     elseif class == classes.rogue then
@@ -89,7 +88,7 @@ local class_stats_spell = (function()
             local quick_recovery = talent_pts(effects, talent_idx.quick_recovery);
             if quick_recovery ~= 0 and
                 bit.band(spell.flags, bit.bor(spell_flags.finishing_move_dmg, spell_flags.finishing_move_dur)) ~= 0 then
-                stats.refunded_on_fail = 0.01 * talent_dummy_value("quick_recovery", 0, quick_recovery);
+                stats.refunded_on_fail = 0.01 * dummy("quick_recovery_pct", quick_recovery);
             end
             if talent_pts(effects, talent_idx.dirty_deeds) ~= 0 and loadout.enemy_hp_perc <= 0.35 then
                 stats.target_vuln_mod_mul =
@@ -106,8 +105,7 @@ local class_stats_spell = (function()
             if pts ~= 0 and (bid == spids.chain_lightning or bid == spids.lightning_bolt) then
                 local spid = sc.talent_ranks[talent_idx.lightning_overload][pts];
                 if spid then
-                    -- proc chance is the rank spell's dummy effect 0 (4 per talent point: 4, 8, 12, 16, 20)
-                    local proc = 0.01*dummy_value(spid, 0);
+                    local proc = 0.01*dummy("lightning_overload_chance", pts);
                     sc.calc.add_extra_effect(
                         stats,
                         0,
@@ -149,8 +147,8 @@ local class_stats_spell = (function()
         return function(anycomp, bid, stats, spell, loadout, effects)
             local pts = talent_pts(effects, talent_idx.soul_siphon);
             if pts ~= 0 and bid == spids.drain_life then
-                local drained = math.min(talent_dummy_value("soul_siphon", 1, pts),
-                                         talent_dummy_value("soul_siphon", 0, pts) * (1 + effects.raw.class_misc));
+                local drained = math.min(dummy("soul_siphon_max", pts),
+                                         dummy("soul_siphon_pct", pts) * (1 + effects.raw.class_misc));
                 stats.target_vuln_mod_mul = stats.target_vuln_mod_mul * (1 + 0.01 * drained);
             end
         end
@@ -283,7 +281,7 @@ end
 local client_dodge_reduction;
 if class == classes.warrior then
     client_dodge_reduction = function(spell, effects)
-        return -0.01 * talent_dummy_value("weapon_mastery", 0, talent_pts(effects, talent_idx.weapon_mastery));
+        return -0.01 * dummy("weapon_mastery_dodge", talent_pts(effects, talent_idx.weapon_mastery));
     end
 elseif class == classes.rogue then
     local finishing_move_flags = bit.bor(spell_flags.finishing_move_dmg, spell_flags.finishing_move_dur);
@@ -311,9 +309,9 @@ local function white_swing_rage(stats, dmg, wpn_speed, oh, loadout, effects)
     local rage = 3.75 * dmg / (0.0091107836 * lvl * lvl + 3.225598133 * lvl + 4.2652911)
         + hit_factor * wpn_speed * (stats.hit + stats.crit + avoided);
     if class == classes.warrior then
-        rage = rage * (1.0 + 0.01 * talent_dummy_value("endless_rage", 0, talent_pts(effects, talent_idx.endless_rage)));
+        rage = rage * (1.0 + 0.01 * dummy("endless_rage_pct", talent_pts(effects, talent_idx.endless_rage)));
         rage = rage + stats.hit * 3 * talent_pts(effects, talent_idx.unbridled_wrath) * wpn_speed / 60 *
-            0.1 * dummy_value(12964, 0);
+            0.1 * dummy("unbridled_wrath_rage");
     end
     return rage;
 end

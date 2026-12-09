@@ -200,8 +200,8 @@ elseif sc.class == sc.classes.druid then
         local new_dire_bear_effect_iid = dire_bear_passive[#dire_bear_passive][sc.aura_idx_iid] + 1;
         dire_bear_passive[#dire_bear_passive + 1] = {"by_attr", "stat_mod", 0.0, {attr.stamina,}, 32, new_dire_bear_effect_iid};
 
-        local stamina_curve = sc.dummies[lookups.heart_of_the_wild][2][4];
-        local strength_curve = sc.dummies[lookups.heart_of_the_wild][3][4];
+        local stamina_curve = sc.dummy_values.heart_of_the_wild_bear_stamina_pct;
+        local strength_curve = sc.dummy_values.heart_of_the_wild_cat_strength_pct;
 
         local effects = sc.talent_effects[lookups.heart_of_the_wild];
         -- add to aura points to our fake new effects
@@ -312,7 +312,7 @@ elseif sc.class == sc.classes.warlock then
     });
 
     sc.talent_effects[lookups.improved_life_tap] = {
-        {"ability", "effect_mod", 0.0, {spids.life_tap}, 0, -1, 0.01, sc.dummies[lookups.improved_life_tap][1][4]},
+        {"ability", "effect_mod", 0.0, {spids.life_tap}, 0, -1, 0.01, sc.dummy_values.improved_life_tap_pct},
     };
 
     local siphon_aura = {"raw", "class_misc", 1, nil, sc.aura_flags.requires_ownership, -1};
@@ -384,7 +384,7 @@ elseif sc.class == sc.classes.paladin then
     end
 
     -- Seal of Fury absorb as healing version, a share of the Holy damage dealt
-    local fury_absorb_share = 0.01*sc.utils.dummy_value(spids.seal_of_fury, 1);
+    local fury_absorb_share = 0.01*sc.dummy_values.seal_of_fury_absorb_pct;
     for _, v in pairs(rank_seqs[spids.seal_of_fury]) do
         local spell = spells[v];
         local absorb = {};
@@ -428,7 +428,7 @@ elseif sc.class == sc.classes.warrior then
     });
 elseif sc.class == sc.classes.hunter then
     local flags = bit.bor(sc.aura_flags.mul, sc.aura_flags.requires_pet);
-    local curve = sc.dummies[lookups.focused_fire][1][4];
+    local curve = sc.dummy_values.focused_fire_pct;
     sc.talent_effects[lookups.focused_fire] = {
         {"by_school", "dmg_mod", 0.0, {1, 2, 3, 4, 5, 6, 7}, flags, -1, 0.01, curve},
         {"raw", "phys_mod", 0.0, nil, flags, -1, 0.01, curve},
