@@ -2,3 +2,7 @@
 	path = generated
 	url = https://github.com/jezzi23/spellcoda-generated.git
 	branch = master
+[submodule "lib/LibCombatAurasBridge"]
+	path = lib/LibCombatAurasBridge
+	url = https://github.com/jezzi23/lib-combat-auras-bridge.git
+	branch = master

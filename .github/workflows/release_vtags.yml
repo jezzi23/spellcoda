@@ -17,6 +17,11 @@ jobs:
           ref: ${{ github.ref }}
           fetch-depth: 0
 
+      # embedded libraries are submodules under lib/; generated/ is a submodule too, but its pointer is not this
+      # release's data, it comes from the release tag below
+      - name: Checkout embedded libraries
+        run: git submodule update --init lib
+
       # the build server tags the data of a release in spellcoda-generated with the same tag
       - name: Checkout generated data of this release
         uses: actions/checkout@v6
@@ -41,6 +46,23 @@ jobs:
           rm README.md
           mv !(topdir) topdir/
           mv topdir SpellCoda
+
+      # the client skips a file the TOC lists but the zip lacks, e.g. an empty submodule folder
+      - name: Check the files the TOC loads
+        run: |
+          missing=0
+          games=$(cd SpellCoda/generated && ls -d */ 2>/dev/null | tr -d /)
+          [ -n "$games" ] || { echo "ERROR: no client folders in generated/"; exit 1; }
+          for game in $games; do
+            while IFS= read -r file; do
+              if [ ! -f "SpellCoda/$file" ]; then
+                echo "ERROR: SpellCoda.toc lists $file, missing for $game"
+                missing=1
+              fi
+            done < <(grep -v -e '^#' -e '^[[:space:]]*$' SpellCoda/SpellCoda.toc | tr -d '\r' | tr '\\' / |
+                     sed -e 's/[[:space:]]*$//' -e "s/\[Game\]/$game/g")
+          done
+          exit $missing
 
       - name: Get tag name
         id: get_tag

@@ -206,6 +206,17 @@ local function create_sw_ui_settings_frame(pframe)
             local status = pframe:CreateFontString(nil, "OVERLAY");
             status:SetFontObject(GameFontNormalSmall);
             status:SetTextColor(1.0, 0.5, 0.25);
+            local status_hover = CreateFrame("Frame", nil, pframe);
+            status_hover:SetAllPoints(status);
+            status_hover:EnableMouse(true);
+            status_hover:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT");
+                GameTooltip:SetText(bridge:GetStatusText(), 1, 1, 1, 1, true);
+                GameTooltip:Show();
+            end);
+            status_hover:SetScript("OnLeave", function()
+                GameTooltip:Hide();
+            end);
             local options_btn = ui.small_button(pframe, L["Options"]);
             options_btn:SetPoint("LEFT", status, "RIGHT", 10, 0);
             options_btn:SetScript("OnClick", function()
@@ -221,8 +232,6 @@ local function create_sw_ui_settings_frame(pframe)
                 local state, reason = bridge:GetStatus();
                 if not used then
                     status:SetText("");
-                elseif state == "stopped" then
-                    status:SetText(L["Stopped: Cooldown Manager turned off"]);
                 elseif state == "off" then
                     status:SetText(L["LibCombatAurasBridge is off"]);
                 elseif state == "inactive" and reason then
@@ -230,6 +239,7 @@ local function create_sw_ui_settings_frame(pframe)
                 else
                     status:SetText("");
                 end
+                status_hover:SetShown(used and (state == "off" or state == "inactive" and reason ~= nil) or false);
             end
             use_btn:HookScript("OnShow", refresh);
             use_btn:SetScript("OnClick", function(self)
