@@ -15,7 +15,6 @@ local dump_text                 = ui.dump_text;
 local libDD                     = ui.libDD;
 local libstub_icon              = ui.libstub_icon;
 local make_divider              = ui.make_divider;
-local make_frame_scrollable     = ui.make_frame_scrollable;
 local make_help_icon_tooltip    = ui.make_help_icon_tooltip;
 local multi_row_checkbutton     = ui.multi_row_checkbutton;
 local register_text_frame_color = ui.register_text_frame_color;
@@ -486,7 +485,6 @@ local function create_sw_ui_settings_frame(pframe)
         end
         show_selected_color();
     end);
-    make_frame_scrollable(pframe);
 end
 
 ui.create_sw_ui_settings_frame = create_sw_ui_settings_frame;

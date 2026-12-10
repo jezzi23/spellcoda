@@ -17,7 +17,6 @@ local create_subtabs         = ui.create_subtabs;
 local defaults_button        = ui.defaults_button;
 local libDD                  = ui.libDD;
 local make_divider           = ui.make_divider;
-local make_frame_scrollable  = ui.make_frame_scrollable;
 local make_help_icon_tooltip = ui.make_help_icon_tooltip;
 local multi_row_checkbutton  = ui.multi_row_checkbutton;
 local make_dodge_drag_button = ui.make_dodge_drag_button;
@@ -75,14 +74,6 @@ local function create_tooltip_spells_frame(pframe)
 
     pframe.y_offset = pframe.y_offset - 25;
 
-    f_txt = pframe:CreateFontString(nil, "OVERLAY");
-    f_txt:SetFontObject(GameFontNormal);
-    f_txt:SetPoint("TOPLEFT", 0, pframe.y_offset);
-    f_txt:SetText(L["Tooltip spell display options:"]);
-    f_txt:SetTextColor(232.0/255, 225.0/255, 32.0/255);
-    tsfs[#tsfs + 1] = f_txt;
-
-    pframe.y_offset = pframe.y_offset - 20;
     f_txt = pframe:CreateFontString(nil, "OVERLAY");
     f_txt:SetFontObject(GameFontNormal);
     f_txt:SetPoint("TOPLEFT", 0, pframe.y_offset);
@@ -399,7 +390,7 @@ local function create_tooltip_spells_frame(pframe)
             pframe.y_offset = pframe.y_offset - 8;
         end
         local frames;
-        frames, row_open = multi_row_checkbutton(group, pframe, k == 1 and 2 or 1, tooltip_toggle);
+        frames, row_open = multi_row_checkbutton(group, pframe, 2, tooltip_toggle);
         for _, v in ipairs(frames) do
             tsfs[#tsfs + 1] = v;
         end
@@ -409,11 +400,9 @@ local function create_tooltip_spells_frame(pframe)
     local ehp_check = getglobal("__sc_frame_setting_tooltip_display_ehp");
     local ehp_text = getglobal(ehp_check:GetName().."Text");
     ehp_check:SetHitRectInsets(0, -ehp_text:GetStringWidth(), 0, 0);
-    make_dodge_drag_button(pframe, ehp_check:GetFrameLevel() + 2):SetPoint("LEFT", ehp_text, "RIGHT", 10, 0);
-    pframe.y_offset = pframe.y_offset - 5;
+    make_dodge_drag_button(pframe, ehp_check:GetFrameLevel() + 2, true):SetPoint("LEFT", ehp_text, "RIGHT", 10, 0);
 
     defaults_button(pframe, L["Spell defaults"], L["Spells"], nil, { "tooltip_disable" });
-    make_frame_scrollable(pframe);
 end
 
 
@@ -924,7 +913,6 @@ local function create_tooltip_items_frame(pframe)
             sc.utils.deep_table_copy(config.default_settings.compared_spells[sc.class]);
         compared_spells_changed();
     end, { "tooltip_disable_item" });
-    make_frame_scrollable(pframe);
 end
 
 

@@ -12,7 +12,6 @@ local defaults_button           = ui.defaults_button;
 local editbox_config            = ui.editbox_config;
 local font                      = ui.font;
 local libDD                     = ui.libDD;
-local make_frame_scrollable     = ui.make_frame_scrollable;
 local multi_row_checkbutton     = ui.multi_row_checkbutton;
 local make_dodge_drag_button    = ui.make_dodge_drag_button;
 local register_text_frame_color = ui.register_text_frame_color;
@@ -801,7 +800,6 @@ local function create_overlay_spells_frame(pframe)
     defaults_button(pframe, L["Overlay defaults"], L["Spell overlay"], function()
         config.settings.overlay_font = sc.utils.deep_table_copy(config.default_settings.overlay_font);
     end, { "overlay_disable" });
-    make_frame_scrollable(pframe);
 end
 
 

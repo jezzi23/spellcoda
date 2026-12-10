@@ -539,7 +539,7 @@ local function multi_row_checkbutton(buttons_info, parent_frame, num_columns, fu
     return frames, col ~= 0;
 end
 
--- a line across the frame at its y offset, one anchor so make_frame_scrollable can move it
+-- a line across the frame at its y offset
 local function make_divider(frame)
     local div = frame:CreateTexture(nil, "ARTWORK");
     div:SetColorTexture(0.5, 0.5, 0.5, 0.6);
@@ -560,13 +560,11 @@ local function small_button(parent, text)
     return btn;
 end
 
--- 12 in, clear of the window's resize grip; pinned, so make_frame_scrollable leaves it in place
+-- 12 in, clear of the window's resize grip
 local bottom_button_space = 36;
 local function bottom_right_button(frame, text)
     local btn = small_button(frame, text);
     btn:SetPoint("BOTTOMRIGHT", -12, 7);
-    btn.pinned = true;
-    frame.bottom_button = btn;
     return btn;
 end
 
@@ -615,80 +613,8 @@ local function defaults_button(frame, text, title, reset, keep)
     return btn;
 end
 
-local function make_frame_scrollable(frame)
-
-    local height = frame:GetHeight();
-    local restrict_bottom_space = frame.bottom_button and -bottom_button_space or -25;
-
-    if -frame.y_offset - restrict_bottom_space <= height then
-        return;
-    end
-
-
-    for _, grp in ipairs({{frame:GetChildren()}, {frame:GetRegions()}}) do
-        for _, v in ipairs(grp) do
-            local _, rel_to, _, _, y = v:GetPoint(1);
-            if rel_to == frame and not v.pinned then
-                v.original_y_offset = y;
-            end
-        end
-    end
-    local f = CreateFrame("Slider", nil, frame, "UIPanelScrollBarTrimTemplate");
-    f:SetOrientation('VERTICAL');
-    -- raised to end above a bottom button
-    local raise = -restrict_bottom_space - 25;
-    f:SetPoint("RIGHT", frame, "RIGHT", 10, 9 + raise / 2);
-    f:SetWidth(20);
-    f:SetHeight(height - 43 - raise);
-    local function in_view(v, val)
-        return -v.original_y_offset >= val and
-            -v.original_y_offset + v:GetHeight() - restrict_bottom_space <= height + val;
-    end
-    f:SetScript("OnValueChanged", function(self, val)
-        for _, grp in ipairs({{frame:GetChildren()}, {frame:GetRegions()}}) do
-            for _, v in ipairs(grp) do
-                if v.original_y_offset then
-                    local p, rel_to, rel_p, x = v:GetPoint(1);
-                    local new_y = v.original_y_offset + val;
-                    v:SetPoint(p, rel_to, rel_p, x, new_y);
-                    if in_view(v, val) then
-                        v:Show();
-                    else
-                        v:Hide();
-                    end
-                end
-            end
-        end
-    end);
-    -- only hides, what the frame hid itself stays hidden
-    for _, grp in ipairs({{frame:GetChildren()}, {frame:GetRegions()}}) do
-        for _, v in ipairs(grp) do
-            if v.original_y_offset and not in_view(v, 0) then
-                v:Hide();
-            end
-        end
-    end
-    frame.slider = f;
-    f:SetMinMaxValues(0, -frame.y_offset-height+100);
-    f:SetValue(0);
-    f:SetValueStep(15);
-
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(f);
-    bg:SetColorTexture(0, 0, 0, 0.5);
-
-    frame:EnableMouseWheel(true)
-    frame:SetScript("OnMouseWheel", function(_, delta)
-        local scrollbar = frame.slider;
-
-        local val = math.max(0, scrollbar:GetValue() - delta*15);
-        scrollbar:SetValue(val);
-        scrollbar:GetScript("OnValueChanged")(scrollbar, val);
-    end);
-end
-
 -- Dodge is the spell effective health is shown on
-local function make_dodge_drag_button(parent, level)
+local function make_dodge_drag_button(parent, level, hint_in_tooltip)
     local btn = CreateFrame("Button", nil, parent);
     btn:SetSize(18, 18);
     btn:SetFrameLevel(level);
@@ -701,11 +627,17 @@ local function make_dodge_drag_button(parent, level)
     btn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT");
         GameTooltip:SetSpellByID(spids.dodge);
+        if hint_in_tooltip then
+            GameTooltip:AddLine(L["Drag to an action bar"], 0.6, 0.6, 0.6);
+        end
         GameTooltip:Show();
     end);
     btn:SetScript("OnLeave", function()
         GameTooltip:Hide();
     end);
+    if hint_in_tooltip then
+        return btn;
+    end
     local label = parent:CreateFontString(nil, "OVERLAY");
     label:SetFontObject(font);
     label:SetPoint("LEFT", btn, "RIGHT", 6, 0);
@@ -725,7 +657,6 @@ ui.frame_setting_keys        = frame_setting_keys;
 ui.layout_tabs               = layout_tabs;
 ui.make_divider              = make_divider;
 ui.make_dodge_drag_button    = make_dodge_drag_button;
-ui.make_frame_scrollable     = make_frame_scrollable;
 ui.small_button              = small_button;
 ui.multi_row_checkbutton     = multi_row_checkbutton;
 ui.open_compared_spells_list = open_compared_spells_list;

@@ -1633,7 +1633,10 @@ function on_hit.chance(proc, proc_id, count, is_any, ctx, effects)
         p = 0.01 * sc.utils.curve_value(count, proc.chance_curve);
     end
     if p and proc.poison then
-        p = p + 0.01 * dummy("improved_poisons_chance", talent_pts(effects, talent_idx.improved_poisons));
+        local pts = talent_pts(effects, talent_idx.improved_poisons);
+        if pts ~= 0 then
+            p = p + 0.01 * dummy("improved_poisons_chance", pts);
+        end
     end
     if not p then
         local ppm = proc.ppm;
