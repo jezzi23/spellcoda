@@ -96,6 +96,11 @@ if sc.class == sc.classes.mage then
         spells[v].direct.coef = 0.115;
     end
 
+    -- Missile Barrage tick time is a dummy effect
+    table.insert(sc.class_buffs[400589], {
+        "ability", "extra_tick_time_flat", 0.001*sc.dummy_values.missile_barrage_tick_time_ms, {spids.arcane_missiles}, 0, -1
+    });
+
     lookups.averaged_procs = {
         12536, -- clearcast
         22008, -- tier 2 instant cast proc
