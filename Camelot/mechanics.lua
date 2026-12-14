@@ -563,7 +563,7 @@ end
 
 -- rage per swing is weapon speed x 3.46 (4.5 two handed, off hand 1.73), none on misses, dodges and parries,
 -- unconfirmed (warrior compendium, pre october beta logs), feral forms assumed one handed; crits +100% (blizzard
--- dev notes, warrior 2026-10-01, bear 2026-10-08), dual wield specialization no longer adds off hand rage (2026-10-01)
+-- dev notes, warrior 2026-10-01, bear 2026-10-08)
 local function white_swing_rage(stats, dmg, wpn_speed, oh, loadout, effects)
     local rate = 3.46;
     if oh then

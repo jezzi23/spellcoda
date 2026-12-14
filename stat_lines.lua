@@ -393,8 +393,13 @@ local function init(ratings)
     scalar({"melee.hit"}, L["Melee hit chance"], function(s)
         return s.effects.raw.phys_hit
             +
+            ((s.effects.raw.wpn_delay_oh > 0 and s.effects.raw.phys_hit_dw) or 0)
+            +
             from_rating(s, 0.01, lv(s, "melee_hit_rating") + s.effects.raw.melee_hit_rating_flat,
                 combat_ratings.CR_HIT_MELEE);
+    end, true);
+    scalar({"melee.hit"}, L["Offhand hit chance"], function(s)
+        return s.effects.raw.phys_hit_oh;
     end, true);
     scalar({"ranged.hit"}, L["Ranged hit chance"], function(s)
         return s.effects.raw.phys_hit
@@ -604,22 +609,30 @@ local function init(ratings)
         { "phys_dmg_flat",      L["Weapon damage with %s"],     "weapon" },
         { "skill_flat",         L["Weapon skill with %s"],      "weapon" },
         { "phys_mod",           L["Damage with %s"],            "dmg",      true, true },
-        { "spell_mod",          L["Magic damage with %s"],      "dmg",      true, true },
-        { "threat",             L["Threat with %s"],            "threat",   true, true },
+        { "spell_mod",          L["Magic damage with %s"],      "dmg",      true, true, { "spell.dmg" } },
+        { "threat",             L["Threat with %s"],            "threat",   true, true, { "melee.threat", "spell.threat" } },
     }) do
-        local melee_cell, ranged_cell = "melee."..v[3], "ranged."..v[3];
+        local ranged_cell = "ranged."..v[3];
+        local melee_cells = v[6] or { "melee."..v[3] };
+        local all_cells = {};
+        for _, cell in ipairs(melee_cells) do
+            all_cells[#all_cells + 1] = cell;
+        end
+        all_cells[#all_cells + 1] = ranged_cell;
         per_mask(v[2], wpn_names, L["all weapons"],
             function(mask)
                 local cells = {};
                 if bit.band(mask, bit.bnot(ranged_subclasses)) ~= 0 then
-                    cells[#cells + 1] = melee_cell;
+                    for _, cell in ipairs(melee_cells) do
+                        cells[#cells + 1] = cell;
+                    end
                 end
                 if bit.band(mask, ranged_subclasses) ~= 0 then
                     cells[#cells + 1] = ranged_cell;
                 end
                 return cells;
             end,
-            { melee_cell, ranged_cell },
+            all_cells,
             function(s)
                 return (v[5] and s.effects.mul.wpn_subclass or s.effects.wpn_subclass)[v[1]];
             end, v[4], v[5]);

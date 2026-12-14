@@ -584,7 +584,7 @@ function avoid_parts.expertise(comp, loadout, effects)
         0.0025*effects.raw.expertise_rating_flat/(loadout.cr_scaling * cr_weights[CR_EXPERTISE]));
 end
 
-local function stats_hit(res_mitigation, attack_skill, attack_subclass, bid, comp, spell, loadout, effects)
+local function stats_hit(res_mitigation, attack_skill, attack_subclass, bid, comp, spell, loadout, effects, eval_flags)
 
     if bit_band(spell.flags, heal_or_absorb_flags) ~= 0 then
         return 0.0, 0, 0;
@@ -596,6 +596,13 @@ local function stats_hit(res_mitigation, attack_skill, attack_subclass, bid, com
         bit_band(comp.flags, comp_flags.no_attack) == 0 then
 
         hit_extra = hit_extra + effects.raw.phys_hit;
+        if effects.raw.wpn_delay_oh > 0 then
+            hit_extra = hit_extra + effects.raw.phys_hit_dw;
+            if bit_band(eval_flags, evaluation_flags.isolate_oh) ~= 0 and
+                bit_band(comp.flags, comp_flags.applies_oh) ~= 0 then
+                hit_extra = hit_extra + effects.raw.phys_hit_oh;
+            end
+        end
         if attack_subclass then
             for mask, v in pairs(effects.wpn_subclass.phys_hit) do
                 if bit_band(mask, bit_lshift(1, attack_subclass)) ~= 0 then
@@ -673,7 +680,7 @@ local function stats_threat_mod(bid, comp, spell, effects)
 
     if bit_band(spell.flags, heal_or_absorb_flags) == 0 then
         threat_mul = threat_mul * effects.mul.by_school.threat[comp.school1];
-        local equipped = equipped_mask(effects);
+        local equipped = equipped_mask(effects, effects.raw.wpn_subclass_mh);
         for mask, v in pairs(effects.mul.wpn_subclass.threat) do
             if bit_band(mask, equipped) ~= 0 then
                 threat_mul = threat_mul * v;
@@ -985,15 +992,11 @@ local function stats_spell_mod(dr, attack_subclass, bid, comp, spell, effects, s
             i = i + 1;
         end
 
-        if bit_band(spell.flags, spell_flags.requires_ranged_slot) ~= 0 then
-
-            if attack_subclass then
-                -- may also apply to ranged weapons, wands and presumably arcane shot etc
-                for mask, v in pairs(effects.mul.wpn_subclass.spell_mod) do
-                    if bit_band(mask, bit_lshift(1, attack_subclass)) ~= 0 then
-                        mod_mul = mod_mul * v;
-                    end
-                end
+        -- wands and arcane shot etc use the ranged weapon, any other spell the main hand
+        local equipped = equipped_mask(effects, attack_subclass or effects.raw.wpn_subclass_mh);
+        for mask, v in pairs(effects.mul.wpn_subclass.spell_mod) do
+            if bit_band(mask, equipped) ~= 0 then
+                mod_mul = mod_mul * v;
             end
         end
 
@@ -1057,7 +1060,7 @@ local function per_swing_chance(periodic, loadout, effects, eval_flags)
     end
     local attack = spells[auto_attack_spell_id];
     local skill, _, subclass = stats_attack_skill(attack.direct, attack, loadout, effects, eval_flags);
-    local miss = stats_hit(0, skill, subclass, auto_attack_spell_id, attack.direct, attack, loadout, effects);
+    local miss = stats_hit(0, skill, subclass, auto_attack_spell_id, attack.direct, attack, loadout, effects, eval_flags);
     local dodge, parry = stats_avoidances(skill, attack.direct, attack, loadout, effects);
     local chance = math_max(0.0, 1.0 - miss - dodge - parry);
     if periodic.ppm then
@@ -1297,7 +1300,8 @@ local function spell_stats_direct(stats, spell, loadout, effects, eval_flags)
                                                                     direct,
                                                                     spell,
                                                                     loadout,
-                                                                    effects);
+                                                                    effects,
+                                                                    eval_flags);
 
     stats.threat_mod_flat, stats.threat_mod = stats_threat_mod(bid, direct, spell, effects);
     stats.glance, stats.glance_min, stats.glance_max = stats_glance(stats, bid, loadout);
@@ -1390,7 +1394,8 @@ local function spell_stats_periodic(stats, spell, loadout, effects, eval_flags)
                                                                             periodic,
                                                                             spell,
                                                                             loadout,
-                                                                            effects);
+                                                                            effects,
+                                                                            eval_flags);
 
     stats.threat_mod_flat_ot, stats.threat_mod_ot = stats_threat_mod(bid, periodic, spell, effects);
     stats.glance_ot, stats.glance_min_ot, stats.glance_max_ot = stats_glance(stats, bid, loadout);
@@ -3314,7 +3319,7 @@ local function only_threat_info(info, stats, spell, loadout, effects, eval_flags
         stats.attack_skill, stats.attack_skill_sheet, stats.attack_subclass =
             stats_attack_skill(direct, spell, loadout, effects, eval_flags);
         stats.miss, stats.extra_hit, stats.target_avg_resi =
-            stats_hit(0, stats.attack_skill, stats.attack_subclass, bid, direct, spell, loadout, effects);
+            stats_hit(0, stats.attack_skill, stats.attack_subclass, bid, direct, spell, loadout, effects, eval_flags);
         stats.threat_mod_flat, stats.threat_mod = stats_threat_mod(bid, direct, spell, effects);
         stats.block = 0;
         stats.crit = 0;
@@ -4224,7 +4229,7 @@ calc.school_stats = (function()
     return function(school, loadout, effects)
         comp.school1 = school;
         local _, avg_resi = stats_res(comp, spell, loadout, effects);
-        local miss, _, res = stats_hit(avg_resi, nil, nil, 0, comp, spell, loadout, effects);
+        local miss, _, res = stats_hit(avg_resi, nil, nil, 0, comp, spell, loadout, effects, 0);
         local crit = stats_crit(0, nil, nil, nil, 0, comp, spell, loadout, effects);
         return 1.0 - miss, crit, res;
     end;

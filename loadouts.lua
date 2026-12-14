@@ -370,6 +370,8 @@ local effects_additive = {
         "hp_of_ap_pct",
         "hp_of_ap_pct_forced",
         "phys_hit",
+        "phys_hit_oh",
+        "phys_hit_dw",
         "phys_crit",
         "phys_crit_forced",
         "offhand_mod",
