@@ -326,10 +326,6 @@ local function create_sw_spell_id_viewer()
         end
     end);
 
-    if __spellcoda_test_all_spells__ then
-        __sc_frame.spell_id_viewer_editbox:SetText(pairs(spells)(spells));
-    end
-
     __sc_frame.spell_id_viewer_editbox_label = __sc_frame:CreateFontString(nil, "OVERLAY");
     __sc_frame.spell_id_viewer_editbox_label:SetFontObject(font);
     __sc_frame.spell_id_viewer_editbox_label:SetText(L["Spell ID viewer"]);

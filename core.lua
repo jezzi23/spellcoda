@@ -305,18 +305,12 @@ local function refresh_tooltip()
         return;
     end
     local mod = key_mod_flags();
-    if __spellcoda_test_all_spells__ then
-        dt = 0.01;
+    local t = GetTime();
+    local t_elapsed = t - tooltip_timestamp;
+    if t_elapsed > tooltip_time or sc.tooltip_mod ~= mod then
+        update_tooltip(GameTooltip, sc.tooltip_mod ~= mod);
         sc.tooltip_mod = mod;
-        update_tooltip(GameTooltip, true);
-    else
-        local t = GetTime();
-        local t_elapsed = t - tooltip_timestamp;
-        if t_elapsed > tooltip_time or sc.tooltip_mod ~= mod then
-            update_tooltip(GameTooltip, sc.tooltip_mod ~= mod);
-            sc.tooltip_mod = mod;
-            tooltip_timestamp = t;
-        end
+        tooltip_timestamp = t;
     end
 
     sc.tooltip.refresh_live_lines();
@@ -415,7 +409,7 @@ local event_dispatch = {
         end
         sc.ui.post_login_load();
         sc.buffs.post_login_load();
-        if __spellcoda_debug__ or __spellcoda_test_all_data__ or __spellcoda_test_all_spells__ then
+        if __spellcoda_debug__ or __spellcoda_test_all_data__ then
             print("WARNING: SC DEBUG TOOLS ARE ON!!!");
             for _ = 1, 10 do
                 print("WARNING: SC DEBUG TOOLS ARE ON!!!");
@@ -729,7 +723,6 @@ __SC = sc.ext;
 
 --__spellcoda_debug__ = 1;
 --__spellcoda_test_all_data__ = 1;
---__spellcoda_test_all_spells__ = 1;
 
 
 create_sw_base_ui();

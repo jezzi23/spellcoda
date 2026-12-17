@@ -2249,12 +2249,6 @@ local function create_calculator_stats_subframe(pframe)
     end);
 
     f:SetPoint("TOPRIGHT", pframe.stats, "TOPLEFT", x_pad + 2 * col_w + col_gap, max_y_offset_stats);
-
-    if __spellcoda_test_all_data__ then
-        for _, v in pairs(pframe.stats.stat_fields) do
-            v.editbox:SetText("1");
-        end
-    end
 end
 
 local function create_calculator_talents_subframe(pframe)

@@ -1793,7 +1793,7 @@ local function effective_hp_info(info, loadout, effects, eval_flags)
     end
     info.player_hp = info.player_hp + effects.raw.hp_flat;
 
-    if avg_dmg_taken_multiplier == 0 then
+    if avg_dmg_taken_multiplier <= 0 then
         info.ehp = math.huge;
     else
         info.ehp = info.player_hp/avg_dmg_taken_multiplier;

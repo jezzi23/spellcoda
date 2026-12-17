@@ -781,9 +781,6 @@ local function append_tooltip_addon_name(tooltip)
     end
 end
 
-local spell_jump_itr = pairs(spells);
-local spell_jump_key = spell_jump_itr(spells);
-
 -- SharedTooltipTemplate sets up the header and text fonts of its lines, no AddFontStrings:
 -- that appends a line with the font string given, and the lines created after it copy its font
 local function create_calc_tooltip(name)
@@ -870,14 +867,6 @@ local function refresh_live_lines()
 end
 
 local function update_tooltip(tooltip, mod_change)
-    if __spellcoda_test_all_spells__ and __sc_frame.spells_frame:IsShown() then
-        spell_jump_key = spell_jump_itr(spells, spell_jump_key);
-        if not spell_jump_key then
-            spell_jump_key = spell_jump_itr(spells);
-            print("Spells circled");
-        end
-        __sc_frame.spell_id_viewer_editbox:SetText(tostring(spell_jump_key));
-    end
     if not (PlayerTalentFrame and PlayerTalentFrame:IsShown() and MouseIsOver(PlayerTalentFrame)) and
         tooltip:IsShown() then
         local id = tooltip_spell_id(tooltip);
@@ -2424,7 +2413,7 @@ local function append_tooltip_ehp(tooltip, info, loadout, effects)
         add_line(
             tooltip,
             string.format("%s:", L["Effective health"]),
-            string.format("%d", info.ehp),
+            string.format("%.0f", math.floor(info.ehp)),
             effect_color("expectation")
         );
     end
