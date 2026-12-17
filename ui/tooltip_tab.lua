@@ -48,7 +48,7 @@ local function create_tooltip_spells_frame(pframe)
     make_divider(pframe);
     pframe.y_offset = pframe.y_offset - 10;
 
-    for _, v in ipairs(multi_row_checkbutton({
+    local general_frames, general_row_open = multi_row_checkbutton({
         --{
         --    id = "tooltip_clear_original",
         --    txt = "Clear original tooltip",
@@ -66,13 +66,18 @@ local function create_tooltip_spells_frame(pframe)
             id = "tooltip_hide_chances",
             txt = L["Hide event probabilities"],
             tooltip = L["Hides the probability of events in spell tooltip lines. E.g.\nDamage (83.6%): 671 to 789\nbecomes\nDamage: 671 to 789"]
-        }
-    }, pframe, 2)) do
-
+        },
+        {
+            id = "general_calc_secondary_tooltip",
+            txt = L["Before and after comparison"],
+        },
+    }, pframe, 2);
+    for _, v in ipairs(general_frames) do
         tsfs[#tsfs + 1] = v;
     end
 
-    pframe.y_offset = pframe.y_offset - 25;
+    -- a full last row has already moved down
+    pframe.y_offset = pframe.y_offset - ((general_row_open and 25) or 5);
 
     f_txt = pframe:CreateFontString(nil, "OVERLAY");
     f_txt:SetFontObject(GameFontNormal);

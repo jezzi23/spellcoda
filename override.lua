@@ -24,22 +24,19 @@ if sc.class == classes.mage then
         end
     end
 
-elseif class == classes.warlock then
-
-    lookups.isb_lname = C_Spell.GetSpellName(lookups.shadow_vulnerability);
-
 elseif class == classes.shaman then
 
 elseif class == classes.druid then
 
-    lookups.rejuvenation_lname = C_Spell.GetSpellName(spids.rejuvenation);
-    lookups.regrowth_lname = C_Spell.GetSpellName(spids.regrowth);
-    lookups.lifebloom_lname = C_Spell.GetSpellName(spids.lifebloom);
-
+    -- for the calculator's buff list, the nourish script reads them
+    if spids.nourish then
+        for _, base_id in ipairs({ spids.rejuvenation_2, spids.regrowth_2, spids.lifebloom, spids.wild_growth }) do
+            for _, id in ipairs(rank_seqs[base_id]) do
+                sc.friendly_buffs[id] = sc.friendly_buffs[id] or {};
+            end
+        end
+    end
     alias_all_ranks(spids.tigers_fury, sc.auto_attack_spell_id);
-elseif class == classes.priest then
-
-    lookups.priest_t3 = 525;
 elseif class == classes.rogue then
 
     alias_all_ranks(spids.slice_and_dice, sc.auto_attack_spell_id);

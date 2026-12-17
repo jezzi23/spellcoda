@@ -254,6 +254,7 @@ local effect_categories = {
     "aura_pts_flat",
     "wpn_subclass",
     "creature",
+    "scripted",
 
     "num_set_pieces",
     "enchants",
@@ -294,6 +295,9 @@ local effects_additive = {
         "threat_flat",
         "crit",
         "ignore_cant_crit",
+        "ignore_dodge",
+        "ignore_parry",
+        "ignore_block",
         "effect_mod",
         "effect_mod_flat",
         "effect_mod_ot",
@@ -390,6 +394,10 @@ local effects_additive = {
         "attacker_melee_crit",
         "attacker_melee_hit",
         "expertise",
+        "target_dodge",
+        "target_parry",
+        "target_block",
+        "rage_from_damage_mod",
 
         "wpn_subclass_mh",
         "wpn_subclass_oh",
@@ -483,6 +491,9 @@ local function empty_effects(effects)
     end
     for _, v in pairs(effects_additive.creature) do
         effects.creature[v] = {};
+    end
+    for _, from in pairs({ "equip", "passive", "player", "friendly", "hostile" }) do
+        effects.scripted[from] = {};
     end
     for _, v in pairs(effects_additive.raw) do
         effects.raw[v] = 0;
@@ -1469,6 +1480,7 @@ end
 
 -- level the effects are built for, the caster level of per level aura points
 local effects_lvl = 0;
+local aura_flags = sc.aura_flags;
 local effects_real_lvl = 0;
 local effects_pet_family = 0;
 
@@ -1518,20 +1530,20 @@ local function apply_effect(effects, spid, auras, forced, stacks, undo, player_o
     end
 
     for _, aura in pairs(auras) do
-
-        if bit.band(aura[flags_idx], sc.aura_flags.apply_aura) ~= 0 then
+        local flags = aura[flags_idx];
+        if bit.band(flags, aura_flags.apply_aura) ~= 0 then
             for _, k in pairs(aura[subject_idx]) do
                 if sc[aura[effect_idx]][k] then
                     apply_effect(effects, k, sc[aura[effect_idx]][k], forced, stacks, undo, nil, nil, rank);
                 end
             end
-        elseif bit.band(aura[flags_idx], sc.aura_flags.requires_ownership) ~= 0 and not player_owned then
+        elseif bit.band(flags, aura_flags.requires_ownership) ~= 0 and not player_owned then
             -- skip
-        elseif bit.band(aura[flags_idx], sc.aura_flags.requires_feral_shapeshift) ~= 0 and not shapeshift then
+        elseif bit.band(flags, aura_flags.requires_feral_shapeshift) ~= 0 and not shapeshift then
             -- skip
-        elseif bit.band(aura[flags_idx], sc.aura_flags.requires_pet) ~= 0 and effects_pet_family == 0 then
+        elseif bit.band(flags, aura_flags.requires_pet) ~= 0 and effects_pet_family == 0 then
             -- skip
-        elseif bit.band(aura[flags_idx], sc.aura_flags.requires_no_pet) ~= 0 and effects_pet_family ~= 0 then
+        elseif bit.band(flags, aura_flags.requires_no_pet) ~= 0 and effects_pet_family ~= 0 then
             -- skip
         else
             local add;
@@ -1543,13 +1555,13 @@ local function apply_effect(effects, spid, auras, forced, stacks, undo, player_o
             else
                 add = add_all;
                 mul = mul_all;
-            end
-            -- affects specific iids
-            if effects.aura_pts_flat[aura[iid_idx]] and effects.aura_pts_flat[aura[iid_idx]][spid] then
-                add = add + effects.aura_pts_flat[aura[iid_idx]][spid];
-            end
-            if effects.aura_pts[aura[iid_idx]] and effects.aura_pts[aura[iid_idx]][spid] then
-                mul = mul + effects.aura_pts[aura[iid_idx]][spid];
+                -- affects specific iids
+                if effects.aura_pts_flat[aura[iid_idx]] and effects.aura_pts_flat[aura[iid_idx]][spid] then
+                    add = add + effects.aura_pts_flat[aura[iid_idx]][spid];
+                end
+                if effects.aura_pts[aura[iid_idx]] and effects.aura_pts[aura[iid_idx]][spid] then
+                    mul = mul + effects.aura_pts[aura[iid_idx]][spid];
+                end
             end
             local base;
             if rank and aura[curve_idx] then
@@ -1566,18 +1578,18 @@ local function apply_effect(effects, spid, auras, forced, stacks, undo, player_o
                 end
             end
             local val;
-            if stacks > 1 and bit.band(aura[flags_idx], sc.aura_flags.stacks_as_charges) == 0 then
+            if stacks > 1 and bit.band(flags, aura_flags.stacks_as_charges) == 0 then
                 val = (base + add) * mul * stacks;
             else
                 val = (base + add) * mul;
             end
 
-            if bit.band(aura[flags_idx], sc.aura_flags.inactive_forced) == 0 or forced then
+            if forced or bit.band(flags, aura_flags.inactive_forced) == 0 then
                 local aura_effect = aura[effect_idx];
-                if forced and bit.band(aura[flags_idx], sc.aura_flags.forced_separated) ~= 0 then
+                if forced and bit.band(flags, aura_flags.forced_separated) ~= 0 then
                     aura_effect = aura_effect.."_forced";
                 end
-                if bit.band(aura[flags_idx], sc.aura_flags.mul) ~= 0 then
+                if bit.band(flags, aura_flags.mul) ~= 0 then
                     --if __spellcoda_debug__ then
                     --    if not effects["mul"][aura[category_idx]][aura_effect] then
                     --        print("Missing effects.mul."..aura[category_idx].."."..aura_effect);

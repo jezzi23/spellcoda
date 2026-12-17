@@ -724,6 +724,11 @@ local function apply_set_bonuses(effects, force, undo, shapeshift)
                     end
                 end
             end
+            for _, v in ipairs(sc.scripts.set_bonuses[set_id] or {}) do
+                if num >= v[1] then
+                    tally("set_bonuses", v[2], undo);
+                end
+            end
             local bonuses = sc.set_bonuses[set_id];
             if bonuses then -- remove this check when old sets handling is gone
                 for _, v in pairs(bonuses) do
@@ -995,6 +1000,18 @@ local function apply_equipment(loadout, effects)
             end
         end
         print(enchants_applied, "gen enchants applied");
+
+        for _, script in ipairs(sc.scripts.all) do
+            if script.equip and (effects.scripted.equip[script.id] or 0) == 0 then
+                print("SpellCoda: no item or enchant has script", script.id);
+            end
+        end
+        for set_id in pairs(sc.scripts.set_bonuses) do
+            effects.num_set_pieces[set_id] = 10;
+        end
+        for _, id in ipairs(sc.scripts.unknown_talents) do
+            print("SpellCoda: no talent has script", id);
+        end
 
         local procs_applied = 0;
         for id in pairs(sc.procs) do

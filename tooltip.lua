@@ -48,7 +48,7 @@ local ehp_diff                                  = sc.calc.ehp_diff;
 local evaluation_flags                          = sc.calc.evaluation_flags;
 local effect_flags                              = sc.calc.effect_flags;
 local calc_spell_eval                           = sc.calc.calc_spell_eval;
-local source_alias_view                         = sc.calc.source_alias_view;
+local spell_view                                = sc.calc.spell_view;
 local calc_spell_threat                         = sc.calc.calc_spell_threat;
 local calc_spell_resource_regen                 = sc.calc.calc_spell_resource_regen;
 local calc_effective_hp                         = sc.calc.calc_effective_hp;
@@ -280,10 +280,13 @@ local live_spec = {
     mana = { value = function(info) return info.mana; end, fixed = "%.0f", uses_until_oom = true },
 };
 
+-- the list is shared and sorted in place: equal weights go by name, not by the previous spell's order
 local function sort_stat_weights(weights, sort_by_field)
     for i = 1, #weights do
         local j = i;
-        while j ~= 1 and weights[j][sort_by_field] > weights[j - 1][sort_by_field] do
+        while j ~= 1 and (weights[j][sort_by_field] > weights[j - 1][sort_by_field] or
+            (weights[j][sort_by_field] == weights[j - 1][sort_by_field] and
+                weights[j].display < weights[j - 1].display)) do
             local tmp = weights[j];
             weights[j] = weights[j - 1];
             weights[j - 1] = tmp;
@@ -596,11 +599,12 @@ local add_avoidance_lines = (function()
         if t.dodge > 0 then
             part(t.dodge_skill, skill_diff);
             part(-t.expertise, L["expertise"]);
-            part(-t.dodge_talents, L["talents"]);
+            part(-t.dodge_effects, L["effects"]);
             line(tooltip, L["Dodge"], ticks, t.dodge_base, L["base"], t.dodge);
         end
         if t.parry > 0 then
             part(-t.expertise, L["expertise"]);
+            part(-t.parry_effects, L["effects"]);
             line(tooltip, L["Parry"], ticks, t.parry_base, by_level, t.parry);
         end
     end;
@@ -960,7 +964,7 @@ local function append_to_txt_delimitered(str, append_str)
 end
 
 local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effects_base, effects_finalized, eval_flags)
-    spell = source_alias_view(spell, loadout);
+    spell = spell_view(spell, loadout, effects_finalized);
     local anycomp = spell.direct or spell.periodic;
 
     local num_eval_mode_comps = 0;
@@ -1768,7 +1772,7 @@ local function append_tooltip_spell_eval(tooltip, spell, spell_id, loadout, effe
                               (1.0 - direct_ratio) * 100,
                               L["periodic"]);
         end
-        if config.settings.general_average_proc_effects and spell.base_id == spids.shadow_bolt and talent_pts(effects_finalized, talent_idx.improved_shadow_bolt) ~= 0 then
+        if config.settings.general_proc_buffs == config.proc_buffs.averaged and spell.base_id == spids.shadow_bolt and talent_pts(effects_finalized, talent_idx.improved_shadow_bolt) ~= 0 then
             local isb_uptime = 1.0 - (1.0 - stats.crit)^4;
 
             extra_info_st = extra_info_st .. string.format("%s %.1f%%", L["ISB debuff uptime"], 100 * isb_uptime);
@@ -2287,7 +2291,7 @@ local function append_tooltip_only_threat(tooltip, info, stats, spell, spell_id,
         end
     end
 
-    if config.settings.tooltip_display_threat_per_cost and info.threat_per_cost ~= 0 then
+    if config.settings.tooltip_display_threat_per_cost and stats.cost ~= 0 and info.threat_per_cost ~= 0 then
         local cost_str = "";
         if spell.power_type == sc.powers.mana then
             cost_str = L["mana"];

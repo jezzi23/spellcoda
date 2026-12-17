@@ -71,7 +71,11 @@ buffs.lua
 talents.lua
 calc_defs.lua
 [Game]/mechanics.lua
+scripts.lua
+[Game]/scripts.lua
+calc_stats.lua
 calc.lua
+calc_weights.lua
 power_curves.lua
 overlay.lua
 tooltip.lua

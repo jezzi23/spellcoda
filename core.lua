@@ -357,6 +357,12 @@ local function learned_spells_changed()
     sc.loadouts.force_update = true;
 end
 
+local function spell_learned()
+    -- learned passives are applied with the talents
+    core.talents_update_needed = true;
+    learned_spells_changed();
+end
+
 local event_dispatch = {
     ["ADDON_LOADED"] = function(_, arg)
         if arg == "SpellCoda" then
@@ -523,12 +529,13 @@ local event_dispatch = {
     end,
     ["PLAYER_LEVEL_UP"] = function()
         core.old_ranks_checks_needed = true;
+        core.talents_update_needed = true;
         sc.loadouts.force_update = true;
     end,
-    ["LEARNED_SPELL_IN_SKILL_LINE"] = learned_spells_changed,
+    ["LEARNED_SPELL_IN_SKILL_LINE"] = spell_learned,
     ["SPELLS_CHANGED"] = learned_spells_changed,
     -- also after a purchase, in case the learned state shows up after the spell events
-    ["TRAINER_UPDATE"] = learned_spells_changed,
+    ["TRAINER_UPDATE"] = spell_learned,
     ["SOCKET_INFO_UPDATE"] = function()
         core.equipment_update_needed = true;
         sc.loadouts.force_update = true;

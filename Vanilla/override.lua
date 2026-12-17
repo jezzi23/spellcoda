@@ -25,18 +25,9 @@ local alias_all_ranks               = sc.utils.alias_all_ranks;
 -- Lookups for things that need special handling
 --
 -- Rune enchant IDs
-lookups.rune_fanaticism             = 7088;
-lookups.rune_wrath                  = 7089;
-lookups.rune_infusion_of_light      = 7051;
-lookups.rune_infusion_of_light      = 7051;
 lookups.rune_overload               = 6878;
-lookups.rune_divine_aegis           = 7109;
 lookups.rune_ancestral_awakening    = 7048;
-lookups.rune_dance_of_the_wicked    = 6957;
-lookups.rune_soul_siphon            = 7590;
-lookups.rune_living_seed            = 6975;
 lookups.rune_advanced_warding       = 6726;
-lookups.rune_burnout                = 6729;
 
 sc.dual_wield_class =
     sc.class == sc.classes.warrior or
@@ -127,7 +118,6 @@ if sc.class == sc.classes.mage then
         { spids.remove_lesser_curse, {14} },
     });
 elseif sc.class == sc.classes.druid then
-    lookups.wild_growth_lname = C_Spell.GetSpellName(spids.wild_growth);
 
     alias_all_ranks(spids.tigers_fury_2, sc.auto_attack_spell_id);
 
@@ -284,6 +274,7 @@ elseif sc.class == sc.classes.shaman then
     lookups.averaged_procs = {
         16246, -- clearcast
     };
+    sc.player_buffs[lookups.water_shield] = sc.player_buffs[lookups.water_shield] or {};
 
     sc.friendly_buffs[lookups.healing_way] = {
         {"ability", "vuln_mod", 0.01*sc.dummy_values.healing_way_pct, {spids.healing_wave}, sc.aura_flags.mul, -1},
@@ -300,15 +291,19 @@ elseif sc.class == sc.classes.warlock then
 
     do
         if bit.band(sc.game_mode, sc.game_modes.season_of_discovery) ~= 0 then
-            -- Soul siphon rune shadow debuffs detection using class_misc value
-            local shadow_detection_aura = {"raw", "class_misc", 1, nil, sc.aura_flags.requires_ownership, -1};
-            local affecters = {"corruption", "curse_of_agony", "curse_of_doom", "curse_of_recklessness", "curse_of_shadow", "curse_of_the_elements", "curse_of_weakness", "curse_of_tongues", "fear", "haunt", "howl_of_terror" };
-            for _, v in ipairs(affecters) do
-                for _, id in ipairs(rank_seqs[spids[v]]) do
-                    if not sc.hostile_buffs[id] then
-                        sc.hostile_buffs[id] = {};
+            -- class_misc counter 0: the player's Shadow effects on the target (Soul Siphon rune), counter 1: all of the player's
+            -- effects there (Corrupted Nemesis 6 pieces)
+            local shadow_aura = {"raw", "class_misc", 1 + sc.utils.class_misc_one(1), nil, sc.aura_flags.requires_ownership, -1};
+            local other_aura = {"raw", "class_misc", sc.utils.class_misc_one(1), nil, sc.aura_flags.requires_ownership, -1};
+            local shadow = {"corruption", "curse_of_agony", "curse_of_doom", "curse_of_recklessness", "curse_of_shadow", "curse_of_the_elements", "curse_of_weakness", "curse_of_tongues", "fear", "haunt", "howl_of_terror", "siphon_life", "unstable_affliction" };
+            for aura, names in pairs({ [shadow_aura] = shadow, [other_aura] = { "immolate", "shadowflame" } }) do
+                for _, v in ipairs(names) do
+                    for _, id in ipairs(rank_seqs[spids[v]]) do
+                        if not sc.hostile_buffs[id] then
+                            sc.hostile_buffs[id] = {};
+                        end
+                        table.insert(sc.hostile_buffs[id], aura);
                     end
-                    table.insert(sc.hostile_buffs[id], shadow_detection_aura);
                 end
             end
         end
@@ -387,15 +382,7 @@ elseif sc.class == sc.classes.paladin then
         end
     end
 
-    -- Blessing of light needs special handling. Added here and 
-    -- adjusted later for downranked holy lights
-    lookups.greater_bol_lname = C_Spell.GetSpellName(spids.greater_blessing_of_light);
-    lookups.bol_lname = C_Spell.GetSpellName(spids.blessing_of_light);
-    lookups.bol_rank_to_hl_coef_subtract = {
-        [1] = 1.0 - (1 - (20 - 1) * 0.0375) * 2.5 / 3.5,
-        [2] = 1.0 - 0.4,
-        [3] = 1.0 - 0.7,
-    };
+    -- Blessing of light, a script lowers it for downranked holy lights
     sc.friendly_buffs[rank_seqs[spids.blessing_of_light][1]] = {
 		{"ability", "effect_mod_flat", 210, {spids.holy_light}, 0, 0},
 		{"ability", "effect_mod_flat", 60, {spids.flash_of_light}, 0, 1},
@@ -419,6 +406,9 @@ elseif sc.class == sc.classes.paladin then
     for _, v in pairs(rank_seqs[spids.holy_light]) do
         spells[v].direct.coef = spell_coef_lvl_adjusted(0.714, spells[v].lvl_req);
     end
+
+    -- for the calculator's buff list, the sacred shield script reads it
+    sc.friendly_buffs[lookups.sacred_shield] = sc.friendly_buffs[lookups.sacred_shield] or {};
 
     sc.passives[lookups.exorcist] = {
 		{"ability", "crit", 1.0, {spids.exorcism, spids.exorcism_2}, 0, 0},

@@ -227,6 +227,9 @@ local own_buff_infos = {};
 -- stacking auras our own casts add (aura_info stack_cast): base id of the cast -> aura, aura -> unit it is on
 local stack_aura_of_cast = {};
 local stack_aura_units = {};
+-- aura -> { talent index, school mask, base id sets }: stacks our casts put on the target and use up, every cast counts,
+-- also a miss
+local stack_proc_auras = {};
 -- stacks counted from our casts per aura, and the time of the last cast
 local cast_stacks = {};
 local cast_stacks_time = {};
@@ -237,17 +240,63 @@ local cdm_absent = { player = {}, target = {} };
 -- harmful ones on a hostile target
 local harmful_auras = {};
 
-if bridge_available then
-    for id, info in pairs(sc.aura_info) do
-        if info.stack_cast then
-            local unit = (sc.class_buffs[id] or sc.player_buffs[id]) and "player" or
-                (sc.hostile_buffs[id] and "target");
-            if unit then
-                stack_aura_of_cast[info.stack_cast] = id;
-                stack_aura_units[id] = unit;
+local proc_talent_idx = {};
+for tree, nodes in pairs(sc.talent_nodes or {}) do
+    for i, node_id in pairs(nodes) do
+        proc_talent_idx[sc.node_id_to_spell_id[node_id]] = tree * 100 + i;
+    end
+end
+for id, info in pairs(sc.aura_info) do
+    if info.stack_cast and bridge_available then
+        local unit = (sc.class_buffs[id] or sc.player_buffs[id]) and "player" or
+            (sc.hostile_buffs[id] and "target");
+        if unit then
+            stack_aura_of_cast[info.stack_cast] = id;
+            stack_aura_units[id] = unit;
+        end
+    elseif info.stack_proc and sc.hostile_buffs[id] and proc_talent_idx[info.stack_proc] and
+            (info.stack_school or info.stack_adds) then
+        local p = { idx = proc_talent_idx[info.stack_proc], school = info.stack_school or 0 };
+        for _, k in ipairs({ "stack_adds", "stack_used_by" }) do
+            if info[k] then
+                p[k] = {};
+                for _, base_id in ipairs(info[k]) do
+                    p[k][base_id] = true;
+                end
+            end
+        end
+        stack_proc_auras[id] = p;
+        stack_aura_units[id] = "target";
+        harmful_auras[id] = true;
+    end
+end
+
+local proc_counted_flags = bit.bor(sc.spell_flags.heal, sc.spell_flags.absorb);
+local function add_proc_stacks(spell)
+    if bit.band(spell.flags, sc.spell_flags.eval) == 0 or bit.band(spell.flags, proc_counted_flags) ~= 0 then
+        return;
+    end
+    local school = 0;
+    if spell.direct then
+        school = bit.lshift(1, spell.direct.school1 - 1);
+    end
+    if spell.periodic then
+        school = bit.bor(school, bit.lshift(1, spell.periodic.school1 - 1));
+    end
+    local talent_pts = sc.loadouts.live_effects().talent_pts;
+    for aura, p in pairs(stack_proc_auras) do
+        if (talent_pts[p.idx] or 0) > 0 then
+            if p.stack_used_by and p.stack_used_by[spell.base_id] then
+                cast_stacks[aura] = 0;
+            elseif bit.band(school, p.school) ~= 0 or (p.stack_adds and p.stack_adds[spell.base_id]) then
+                cast_stacks[aura] = math.min((cast_stacks[aura] or 0) + 1, sc.aura_info[aura].stacks);
+                cast_stacks_time[aura] = GetTime();
             end
         end
     end
+end
+
+if bridge_available or next(stack_proc_auras) then
     local f = CreateFrame("Frame");
     f:RegisterEvent("PLAYER_TARGET_CHANGED");
     f:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player");
@@ -269,6 +318,9 @@ if bridge_available then
             if aura then
                 cast_stacks[aura] = math.min((cast_stacks[aura] or 0) + 1, sc.aura_info[aura].stacks);
                 cast_stacks_time[aura] = GetTime();
+            end
+            if spell then
+                add_proc_stacks(spell);
             end
         end
     end);
@@ -486,6 +538,34 @@ local function sync_cast_stacks(loadout)
     for id, unit in pairs(stack_aura_units) do
         local buff_info = loadout.dynamic_buffs[unit][id];
         cast_stacks[id] = buff_info and math.max(buff_info.count, 1) or 0;
+        if buff_info and stack_proc_auras[id] then
+            local expires = loadout.aura_expires[unit][id];
+            cast_stacks_time[id] = expires and expires > 0 and expires - sc.aura_info[id].dur or GetTime();
+        end
+    end
+end
+
+-- each counted cast refreshes the aura, it is up until its duration passes without one; runs before the cooldown
+-- manager's view, which wins where it has an entry for the aura
+local function apply_proc_stacks(loadout)
+    if not (UnitExists("target") and not UnitIsFriend("player", "target") and
+            loadout.dynamic_buffs["target"] ~= loadout.dynamic_buffs["player"]) then
+        return;
+    end
+    local now = GetTime();
+    local kept = loadout.dynamic_buffs["target"];
+    for id in pairs(stack_proc_auras) do
+        local n = cast_stacks[id] or 0;
+        local expires = (cast_stacks_time[id] or 0) + sc.aura_info[id].dur;
+        if n > 0 and now <= expires then
+            add_own_buff(loadout, "target", id, n);
+            loadout.aura_expires["target"][id] = expires;
+        else
+            cast_stacks[id] = 0;
+            if kept[id] and kept[id].player_owned then
+                remove_buff(loadout, "target", id);
+            end
+        end
     end
 end
 
@@ -696,6 +776,7 @@ local function detect_buffs(loadout, prev)
         end
         wipe(own_casts);
         player_died = false;
+        apply_proc_stacks(loadout);
         if bridge_available and __sc_p_acc.use_combat_auras_bridge then
             cdm_restricted_buffs(loadout);
         end

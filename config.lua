@@ -19,6 +19,8 @@ local spell_filter_options = {
 };
 
 local combat_unseen_buffs = { keep = 1, expire = 2, drop = 3 };
+-- proc buffs like Clearcasting: their expected effect in every evaluation, counted while up, or left out
+local proc_buffs = { averaged = 1, while_active = 2, ignored = 3 };
 
 -- Fairly flat settings structure to simplify transitions between versions
 local default_settings     = {
@@ -256,7 +258,7 @@ local default_settings     = {
     -- general spell settings
     general_prio_heal                                           = true,
     general_prio_multiplied_effect                              = true,
-    general_average_proc_effects                                = true,
+    general_proc_buffs                                          = proc_buffs.averaged,
     general_on_hit_procs                                        = true,
 
     -- general calc settings
@@ -451,6 +453,12 @@ local migrations = {
             hunter["attr.spi"] = true;
             hunter["spell.power"] = true;
             hunter["spell.dmg"] = true;
+        end
+    end,
+    -- averaged proc buffs on / off became averaged / while active / ignored
+    function(settings)
+        if settings.general_average_proc_effects == false then
+            settings.general_proc_buffs = proc_buffs.while_active;
         end
     end,
 };
@@ -723,5 +731,6 @@ config.spec_keys = spec_keys;
 config.spell_filter_options = spell_filter_options;
 config.default_settings = default_settings;
 config.combat_unseen_buffs = combat_unseen_buffs;
+config.proc_buffs = proc_buffs;
 
 sc.config = config;

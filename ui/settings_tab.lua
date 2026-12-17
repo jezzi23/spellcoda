@@ -262,73 +262,121 @@ local function create_sw_ui_settings_frame(pframe)
 
     pframe.y_offset = pframe.y_offset - 15;
 
-    local spell_settings = {
-        {
-            id = "general_prio_heal",
-            txt = L["Default to healing for hybrid spells with both damage and healing"],
-        },
-        {
-            id = "general_prio_multiplied_effect",
-            txt = L["Default to optimistic effect over single effect"],
-        },
-        {
-            id = "general_average_proc_effects",
-            txt = L["Average out class proc effects"],
-            tooltip = L["Instead of counting these buffs only while they are up, their effect is averaged into every evaluation, so the stats that trigger them get their real value. Example: Nature's Grace lowers the expected cast time by your chance to crit, Clearcasting lowers the expected cost."],
-            func = function(self)
-
-                if self:GetChecked() then
-
-                    if sc.lookups.averaged_procs then
-                        -- move average procs into sidebuffer
-                        for _, v in ipairs(sc.lookups.averaged_procs) do
-                            if sc.class_buffs[v] then
-                                average_proc_sidebuffer[v] = sc.class_buffs[v];
-                                sc.class_buffs[v] = nil;
-                            end
-                        end
-                    end
-                else
-                    if sc.lookups.averaged_procs then
-                        -- move average procs from side buffer into applicable buffs
-                        for _, v in ipairs(sc.lookups.averaged_procs) do
-                            if average_proc_sidebuffer[v] then
-                                sc.class_buffs[v] = average_proc_sidebuffer[v];
-                                average_proc_sidebuffer[v] = nil;
-                            end
-                        end
-                    end
+    local function choice_row(id, label, options, hint, on_change, tooltip)
+        local txt = pframe:CreateFontString(nil, "OVERLAY");
+        txt:SetFontObject(GameFontNormal);
+        txt:SetPoint("TOPLEFT", 10, pframe.y_offset - 3);
+        txt:SetText(label);
+        txt:SetTextColor(1.0, 1.0, 1.0);
+        local dd = libDD:Create_UIDropDownMenu("__sc_frame_setting_"..id, pframe);
+        dd._type = "DropDownMenu";
+        dd:SetPoint("TOPLEFT", 150, pframe.y_offset + 3);
+        libDD:UIDropDownMenu_SetWidth(dd, 125);
+        dd.init_func = function()
+            for _, v in ipairs(options) do
+                if config.settings[id] == v[1] then
+                    libDD:UIDropDownMenu_SetText(dd, v[2]);
                 end
-                sc.buffs.buff_tables_changed();
             end
-        },
-        {
-            id = "general_on_hit_procs",
-            txt = L["On hit procs (items, enchants, seals)"],
-            tooltip = L["Adds the expected damage of on hit effects to attacks and the abilities that trigger them. Example: Windfury, Hand of Justice, chance on hit weapons and weapon enchants."],
-        },
-    };
+            if on_change then
+                on_change();
+            end
+        end;
+        libDD:UIDropDownMenu_SetInitializeFunction(dd, function()
+            for _, v in ipairs(options) do
+                libDD:UIDropDownMenu_AddButton({
+                    text = v[2],
+                    checked = config.settings[id] == v[1],
+                    func = function()
+                        config.settings[id] = v[1];
+                        sc.loadouts.force_update = true;
+                        dd.init_func();
+                    end,
+                    tooltipTitle = v[2],
+                    tooltipText = v[3],
+                    tooltipOnButton = v[3] ~= nil,
+                });
+            end
+        end);
+        if hint then
+            local hint_txt = pframe:CreateFontString(nil, "OVERLAY");
+            hint_txt:SetFontObject(ui.font);
+            hint_txt:SetPoint("LEFT", dd, "RIGHT", -8, 3);
+            hint_txt:SetText(hint);
+            hint_txt:SetTextColor(0.6, 0.6, 0.6);
+        end
+        if tooltip then
+            local function show(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT");
+                GameTooltip:SetText(tooltip[1]);
+                GameTooltip:AddLine(tooltip[2], 1, 1, 1, true);
+                GameTooltip:Show();
+            end
+            local function hide()
+                GameTooltip:Hide();
+            end
+            local hover = CreateFrame("Frame", nil, pframe);
+            hover:SetAllPoints(txt);
+            hover:EnableMouse(true);
+            hover:SetScript("OnEnter", show);
+            hover:SetScript("OnLeave", hide);
+            dd.Button:HookScript("OnEnter", show);
+            dd.Button:HookScript("OnLeave", hide);
+        end
+        pframe.y_offset = pframe.y_offset - 25;
+    end
 
-    multi_row_checkbutton(spell_settings, pframe, 1);
+    choice_row("general_prio_heal", L["Hybrid spells prefer"], {
+        { false, L["Damage"] },
+        { true, L["Healing"] },
+    }, L["CTRL switches it in tooltips"], nil, { L["Hybrid spells"], L["Spells with both damage and healing. Sets which one tooltips and the overlay show."] });
+    choice_row("general_prio_multiplied_effect", L["Default effect"], {
+        { true, L["Optimistic (AoE)"], L["Expected effect on all targets: up to the spell's target limit or bounces, unlimited AoE uses the target count set in Loadout"] },
+        { false, L["Single effect"], L["Expected effect on one target"] },
+    }, L["ALT switches it in tooltips"]);
 
-    pframe.y_offset = pframe.y_offset - 10;
     make_divider(pframe);
     pframe.y_offset = pframe.y_offset - 10;
     f_txt = pframe:CreateFontString(nil, "OVERLAY");
     f_txt:SetFontObject(GameFontNormal);
     f_txt:SetPoint("TOPLEFT", 0, pframe.y_offset);
-    f_txt:SetText(L["Calculator settings"]);
+    f_txt:SetText(L["Procs"]);
     f_txt:SetTextColor(232.0/255, 225.0/255, 32.0/255);
-
     pframe.y_offset = pframe.y_offset - 15;
 
-    local calc_settings = {
+    multi_row_checkbutton({
         {
-            id = "general_calc_secondary_tooltip",
-            txt = L["Before and after comparison tooltips"],
+            id = "general_on_hit_procs",
+            txt = L["Proc damage and healing"],
+            tooltip = L["Extra hits, heals and attacks your abilities trigger"],
         },
-    };
-    multi_row_checkbutton(calc_settings, pframe, 1);
+    }, pframe, 1);
+
+    -- averaged and ignored proc buffs stay out of the buff lists
+    local function move_proc_buffs()
+        local hidden = config.settings.general_proc_buffs ~= config.proc_buffs.while_active;
+        local moved = false;
+        for _, v in ipairs(sc.lookups.averaged_procs or {}) do
+            if hidden and sc.class_buffs[v] then
+                average_proc_sidebuffer[v] = sc.class_buffs[v];
+                sc.class_buffs[v] = nil;
+                moved = true;
+            elseif not hidden and average_proc_sidebuffer[v] then
+                sc.class_buffs[v] = average_proc_sidebuffer[v];
+                average_proc_sidebuffer[v] = nil;
+                moved = true;
+            end
+        end
+        if moved then
+            sc.buffs.buff_tables_changed();
+        end
+    end
+    local proc_buffs = config.proc_buffs;
+    choice_row("general_proc_buffs", L["Proc buffs"], {
+        { proc_buffs.averaged, L["Averaged"], L["Applied as their expected effect on every cast. Example: a chance to proc Clearcasting lowers every mana spell's expected cost."] },
+        { proc_buffs.while_active, L["While active"], L["Applied only while you have the buff"] },
+        { proc_buffs.ignored, L["Ignored"], L["Never applied"] },
+    }, nil, move_proc_buffs);
 
     pframe.y_offset = pframe.y_offset - 10;
     make_divider(pframe);

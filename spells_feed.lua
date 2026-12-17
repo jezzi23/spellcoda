@@ -14,7 +14,7 @@ local calculator_has_changes                = sc.loadouts.calculator_has_changes
 
 local cast_until_oom                        = sc.calc.cast_until_oom;
 local calc_spell_eval                       = sc.calc.calc_spell_eval;
-local source_alias_view                     = sc.calc.source_alias_view;
+local spell_view                            = sc.calc.spell_view;
 local calc_spell_threat                     = sc.calc.calc_spell_threat;
 
 local config                                = sc.config;
@@ -51,7 +51,7 @@ local function external_feed_calc_spells(feed_data, spells_feed, spells_feed_dat
             if spell.healing_version and feed_data.prio_heal then
                 spell = spell.healing_version;
             end
-            spell = source_alias_view(spell, loadout);
+            spell = spell_view(spell, loadout, effects);
 
             if bit.band(spell.flags, bit.bor(spell_flags.eval, spell_flags.only_threat)) ~= 0 then
                 loadout.calculator_mode = plan;

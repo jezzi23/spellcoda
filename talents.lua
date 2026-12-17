@@ -15,7 +15,7 @@ if sc.utils.client_matches(sc.client_flags.tbc) then
 elseif sc.utils.client_matches(sc.client_flags.forever) then
     expansion_short = "forever";
     -- wowhead's talent tree version, hashVersion in its forever calculator data
-    talent_code_prefix = "vgakgd";
+    talent_code_prefix = "vohgvt";
     talent_code_suffix = "t0";
 end
 

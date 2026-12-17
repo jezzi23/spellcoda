@@ -101,6 +101,15 @@ if sc.class == sc.classes.mage then
         "ability", "extra_tick_time_flat", 0.001*sc.dummy_values.missile_barrage_tick_time_ms, {spids.arcane_missiles}, 0, -1
     });
 
+    -- winter's chill
+    table.insert(sc.hostile_buffs[12579], {
+        "ability", "coef_mod_flat", 0.01*sc.dummy_values.winters_chill_coef_pct, {spids.cone_of_cold},
+        bit.band(sc.hostile_buffs[12579][1][sc.aura_idx_flags], sc.aura_flags.requires_ownership), -1
+    });
+    -- from the talent text
+    sc.aura_info[12579].stack_adds = { spids.frostbolt, spids.ice_lance };
+    sc.aura_info[12579].stack_used_by = { spids.cone_of_cold };
+
     lookups.averaged_procs = {
         12536, -- clearcast
         22008, -- tier 2 instant cast proc
@@ -150,8 +159,6 @@ if sc.class == sc.classes.mage then
         { spids.remove_lesser_curse, {14} },
     });
 elseif sc.class == sc.classes.druid then
-    lookups.wild_growth_lname = C_Spell.GetSpellName(spids.wild_growth);
-
     -- DISABLE JUNK
     spells[spids.swiftmend].flags = bit.band(spells[spids.swiftmend].flags, bit.bnot(spell_flags.eval));
     for _, v in pairs(rank_seqs[spids.frenzied_regeneration]) do
@@ -299,6 +306,7 @@ elseif sc.class == sc.classes.shaman then
     lookups.averaged_procs = {
         16246, -- clearcast
     };
+    sc.player_buffs[lookups.water_shield] = sc.player_buffs[lookups.water_shield] or {};
 
     -- THREAT
     add_threat_mod_all_ranks({
@@ -318,6 +326,12 @@ elseif sc.class == sc.classes.warlock then
 
     sc.talent_effects[lookups.improved_life_tap] = {
         {"ability", "effect_mod", 0.0, {spids.life_tap}, 0, -1, 0.01, sc.dummy_values.improved_life_tap_pct},
+    };
+
+    -- improved shadow bolt: one debuff for all ranks, with the talent's value
+    sc.hostile_buffs[lookups.shadow_vulnerability][1][sc.aura_idx_value] = 0.0;
+    sc.talent_effects[17793] = {
+        {"aura_pts_flat", 0, 0.0, {lookups.shadow_vulnerability}, 0, -1, 0.01, 83190},
     };
 
     local siphon_aura = {"raw", "class_misc", 1, nil, sc.aura_flags.requires_ownership, -1};
