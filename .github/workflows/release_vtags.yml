@@ -32,11 +32,17 @@ jobs:
           fetch-depth: 0
 
       # outside the working directory, everything in it goes into the zip
+      # compared with the last published release, a bad build whose release was deleted keeps its tag
       - name: Write release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          gh release list --repo "${{ github.repository }}" --limit 200 --json tagName,isDraft \
+            --jq '.[] | select(.isDraft | not) | .tagName' > "$RUNNER_TEMP/released_tags" ||
+            { echo "WARNING: no release list, comparing with the previous tag"; : > "$RUNNER_TEMP/released_tags"; }
           bash .github/release_notes.sh "${{ github.ref_name }}" . generated \
             "${{ github.repository }}" "${{ github.repository_owner }}/spellcoda-generated" \
-            > "$RUNNER_TEMP/release_notes.md"
+            "$RUNNER_TEMP/released_tags" > "$RUNNER_TEMP/release_notes.md"
           cat "$RUNNER_TEMP/release_notes.md"
 
       - name: Prepare SpellCoda directory

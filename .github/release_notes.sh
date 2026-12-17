@@ -2,6 +2,8 @@
 set -eu
 
 tag=$1 addon=$2 gen=$3 addon_repo=$4 gen_repo=$5
+# optional file of tags with a published release: tags whose release was deleted (bad builds) are skipped
+released=${6:-}
 
 for repo in "$addon" "$gen"; do
     if ! git -C "$repo" rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
@@ -10,7 +12,10 @@ for repo in "$addon" "$gen"; do
     fi
 done
 
-prev=$(git -C "$addon" tag --list 'v*' --sort=-v:refname | awk -v t="$tag" 'found { print; exit } $0 == t { found = 1 }')
+prev=$(git -C "$addon" tag --list 'v*' --sort=-v:refname | awk -v t="$tag" -v list="$released" '
+    BEGIN { if (list != "") while ((getline l < list) > 0) if (l != "") { ok[l] = 1; n++ } }
+    found && (!n || $0 in ok) { print; exit }
+    $0 == t { found = 1 }')
 if [ -z "$prev" ]; then
     echo "First release."
     exit 0
