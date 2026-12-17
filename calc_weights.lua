@@ -100,7 +100,7 @@ empty_effects(effects_diffed);
 local effects_diffed_saved = {};
 
 -- what a weighing evaluates and which info fields its deltas read; huge_zero: a huge result counts as no gain,
--- optional: no delta while the field is missing or huge without the change
+-- optional: no deltas at all when the field is missing or huge, with or without a change
 local weighing = {
     spell = {
         metrics = {
@@ -148,6 +148,7 @@ local function weigh_stats(how, weights, normal_info, loadout, effects, spell, e
 
     local metrics = how.metrics;
     local normalize_table;
+    local unweighable;
 
     cpy_effects(effects_diffed, effects);
     effects_save_diff_written(effects_diffed, effects_diffed_saved);
@@ -175,14 +176,24 @@ local function weigh_stats(how, weights, normal_info, loadout, effects, spell, e
             for _, m in ipairs(metrics) do
                 local before = normal_info[m.field];
                 local after = info_diff[m.field];
-                if m.optional and (not before or before == math.huge) then
+                if m.optional and (not before or before == math.huge or after == math.huge) then
                     v[m.delta] = nil;
+                    unweighable = unweighable or {};
+                    unweighable[m] = true;
                 elseif m.huge_zero and after == math.huge then
                     -- because (math.huge - math.huge) != 0
                     v[m.delta] = 0;
                 else
                     v[m.delta] = after - before;
                 end
+            end
+        end
+    end
+
+    if unweighable then
+        for m in pairs(unweighable) do
+            for _, v in ipairs(weights) do
+                v[m.delta] = nil;
             end
         end
     end
