@@ -271,9 +271,14 @@ elseif sc.class == sc.classes.druid then
     --    { spids.faerie_fire, {108, 108, 108, 108} },
     --});
     add_threat_mod_all_ranks({
-        {spids.maul, 0.75},
+        {spids.maul, 0.2},
         {spids.swipe, 0.75},
+        {spids.primal_bite, 1.1},
     });
+    for _, v in pairs(rank_seqs[spids.lacerate]) do
+        spells[v].direct.threat_mod = 0.5;
+        spells[v].periodic.threat_mod = 1.3;
+    end
 
 elseif sc.class == sc.classes.priest then
 
@@ -378,7 +383,6 @@ elseif sc.class == sc.classes.paladin then
 
     -- THREAT
     add_threat_flat_by_rank({
-        { spids.holy_shield, {20, 30, 40} },
         { spids.cleanse, {40} },
     });
 
@@ -433,17 +437,17 @@ elseif sc.class == sc.classes.warrior then
     -- THREAT
     add_threat_mod_all_ranks({
         {spids.execute, 0.25},
-        {spids.thunder_clap, 1.5},
+        {spids.revenge, 1.25},
+        {spids.shield_bash, 0.5},
+        {spids.hamstring, 0.25},
+        {spids.overpower, -0.25},
     });
 
     add_threat_flat_by_rank({
-        { spids.revenge, {155, 195, 235, 275, 315, 355} },
-        { spids.shield_slam, {160, 190, 220, 250} },
-        { spids.shield_bash, {180, 180, 180} },
-        { spids.battle_shout, {5, 11, 17, 26, 39, 55, 70} },
-        { spids.cleave, {10, 40, 60, 70, 100} },
-        { spids.heroic_strike, {20, 39, 59, 78, 98, 118, 137, 145, 175} },
-        { spids.hamstring, {61, 101, 141} },
+        { spids.shield_slam, {178, 203, 229, 254} },
+        { spids.cleave, {30, 46, 62, 80, 100} },
+        { spids.heroic_strike, {17, 28, 40, 60, 80, 100, 120, 145, 150} },
+        { spids.slam, {30, 45, 57, 69, 81} },
     });
 elseif sc.class == sc.classes.hunter then
     local flags = bit.bor(sc.aura_flags.mul, sc.aura_flags.requires_pet);
