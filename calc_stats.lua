@@ -1226,7 +1226,7 @@ local function stats_avg_cost(cost, stats, bid, spell, loadout, effects)
     return cost;
 end
 
-local attack_table =  {
+local attack_rolls =  {
     "miss",
     "dodge",
     "parry",
@@ -1245,7 +1245,7 @@ for _, is_direct in ipairs({true, false}) do
         hit_normal = "hit_normal"..suffix,
         crit_excess = "crit_excess"..suffix,
     };
-    for i, v in ipairs(attack_table) do
+    for i, v in ipairs(attack_rolls) do
         keys.rolls[i] = v..suffix;
     end
     attack_table_keys[is_direct] = keys;
