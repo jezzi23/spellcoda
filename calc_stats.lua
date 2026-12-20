@@ -100,6 +100,17 @@ local heal_or_absorb_flags      = bit_bor(spell_flags.heal, spell_flags.absorb);
 local finishing_move_flags      = bit_bor(spell_flags.finishing_move_dmg, spell_flags.finishing_move_dur);
 local unmitigated_comp_flags    = bit_bor(comp_flags.ignores_mitigation, comp_flags.bleed);
 local unavoidable_comp_flags    = bit_bor(comp_flags.no_active_defense, comp_flags.no_attack);
+local dmg_class_flags           = bit_bor(comp_flags.melee_dmg_class, comp_flags.ranged_dmg_class);
+
+local function attack_table(comp)
+    return bit_band(comp.flags, dmg_class_flags) ~= 0 or
+        (comp.school1 == schools.physical and bit_band(comp.flags, comp_flags.no_attack) == 0);
+end
+
+local function ranged_attack(comp, spell)
+    return bit_band(spell.flags, spell_flags.requires_ranged_slot) ~= 0 or
+        bit_band(comp.flags, comp_flags.ranged_dmg_class) ~= 0;
+end
 
 local function mandatory_flags_by_spell(comp)
     local flags = 0;
@@ -201,9 +212,14 @@ end
 -- For physical mechanics, formulas are based on this
 -- @src: https://github.com/magey/classic-warrior/wiki/Attack-table
 local function stats_attack_skill(comp, spell, loadout, effects, eval_flags)
-    if comp.school1 ~= schools.physical and
-        bit_band(spell.flags, spell_flags.requires_ranged_slot) == 0 then
+    local ranged_slot = bit_band(spell.flags, spell_flags.requires_ranged_slot) ~= 0;
+    if comp.school1 ~= schools.physical and not ranged_slot and
+        bit_band(comp.flags, dmg_class_flags) == 0 then
         return 0, nil;
+    end
+    if not ranged_slot and bit_band(comp.flags, comp_flags.ranged_dmg_class) ~= 0 then
+        -- no weapon involved, the server takes the level's max skill
+        return loadout.lvl * 5, loadout.lvl * 5, nil;
     end
 
     local skill = 0;
@@ -263,14 +279,13 @@ local function stats_crit(extra, attack_skill, attack_skill_sheet, attack_subcla
 
     local crit = (effects.ability.crit[bid] or 0) + extra;
 
-    if bit_band(spell.flags, spell_flags.requires_ranged_slot) ~= 0 or
-        (comp.school1 == schools.physical and bit_band(comp.flags, comp_flags.no_attack) == 0) then
+    if bit_band(spell.flags, spell_flags.requires_ranged_slot) ~= 0 or attack_table(comp) then
 
-        if bit_band(spell.flags, spell_flags.requires_ranged_slot) ~= 0 then
-            if comp.school1 ~= schools.physical then
-                crit = crit + effects.by_school.crit[comp.school1] +
-                    effects.by_school.crit_forced[comp.school1];
-            end
+        if comp.school1 ~= schools.physical then
+            crit = crit + effects.by_school.crit[comp.school1] +
+                effects.by_school.crit_forced[comp.school1];
+        end
+        if ranged_attack(comp, spell) then
             -- rating may come from diffed loadout
             crit = crit +
                 loadout.ranged_crit
@@ -348,7 +363,8 @@ local function stats_crit_mod(attack_subclass, bid, comp, spell, loadout, effect
     local crit_mod_extra = 0;
     local crit_bonus_mod = effects.ability.crit_mod[bid] or 0.0;
     if comp.school1 == schools.physical or
-        bit_band(spell.flags, spell_flags.requires_ranged_slot) ~= 0 then
+        bit_band(spell.flags, spell_flags.requires_ranged_slot) ~= 0 or
+        bit_band(comp.flags, dmg_class_flags) ~= 0 then
         base_crit_mod = 1.0;
 
         if attack_subclass then
@@ -547,8 +563,7 @@ local function stats_hit(res_mitigation, attack_skill, attack_subclass, bid, com
 
     local hit_extra = effects.ability.hit[bid] or 0.0;
 
-    if comp.school1 == schools.physical and
-        bit_band(comp.flags, comp_flags.no_attack) == 0 then
+    if attack_table(comp) then
 
         hit_extra = hit_extra + effects.raw.phys_hit;
         if effects.raw.wpn_delay_oh > 0 then
@@ -565,7 +580,7 @@ local function stats_hit(res_mitigation, attack_skill, attack_subclass, bid, com
                 end
             end
         end
-        if bit_band(spell.flags, spell_flags.requires_ranged_slot) ~= 0 then
+        if ranged_attack(comp, spell) then
             hit_extra = hit_extra +
                 0.01*(loadout.ranged_hit_rating + effects.raw.ranged_hit_rating_flat)/
                     (loadout.cr_scaling * cr_weights[CR_HIT_RANGED]);
@@ -582,7 +597,10 @@ local function stats_hit(res_mitigation, attack_skill, attack_subclass, bid, com
         if bit_band(comp.flags, comp_flags.always_hit) ~= 0 then
             miss = 0.0;
         end
-        return miss, hit_extra, 0;
+        if bit_band(spell.flags, spell_flags.binary) ~= 0 or bit_band(comp.flags, unmitigated_comp_flags) ~= 0 then
+            res_mitigation = 0.0;
+        end
+        return miss, hit_extra, res_mitigation;
     else
         hit_extra = hit_extra +
             loadout.spell_dmg_hit_by_school[comp.school1] +
@@ -647,7 +665,7 @@ local function stats_threat_mod(bid, comp, spell, effects)
 end
 
 local function stats_avoidances(attack_skill, comp, spell, loadout, effects)
-    if comp.school1 ~= schools.physical or
+    if not attack_table(comp) or
         bit_band(comp.flags, unavoidable_comp_flags) ~= 0 then
         return 0.0, 0.0, 0.0, 0.0, 0.0;
     end
@@ -667,7 +685,7 @@ local function stats_avoidances(attack_skill, comp, spell, loadout, effects)
         block_amount = 0.0;
     end
     block = block + effects.raw.target_block;
-    if bit_band(comp.flags, comp_flags.applies_ranged) ~= 0 then
+    if bit_band(comp.flags, comp_flags.applies_ranged) ~= 0 or ranged_attack(comp, spell) then
         dodge = 0.0;
         parry = 0.0;
     end
@@ -1677,7 +1695,7 @@ calc.avoidance_details = (function()
         t.parry = stats["parry" .. sfx];
         t.hit = stats["extra_hit" .. sfx];
         t.skill = stats["attack_skill" .. sfx];
-        t.melee = comp.school1 == schools.physical and bit_band(comp.flags, comp_flags.no_attack) == 0;
+        t.melee = attack_table(comp);
         if t.melee then
             local gap = loadout.target_defense - t.skill;
             t.miss_base = avoid_parts.miss(loadout, 0);
